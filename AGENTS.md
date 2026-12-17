@@ -59,6 +59,8 @@ tests/                   pytest; test_cli.py runs the CLI on the bundled dataset
                          test_paper_regression.py pins the paper-dataset results
 examples/network_analysis/data/raw.csv         PAM 2022 dataset (47 163 RTT samples)
 examples/network_analysis/expected_results/    reference output of the paper (BCP + KS)
+huggingface/dataset/     card, manifest and validate/publish/download scripts of the Hugging Face
+                         dataset estcarisimo/jitterbug-tslp-rtt (the data is not in Git)
 docs/                    Markdown guides + API stubs, built into the MkDocs site (mkdocs.yml)
 ```
 
@@ -68,8 +70,8 @@ docs/                    Markdown guides + API stubs, built into the MkDocs site
 uv sync --extra visualization              # environment (Python 3.11–3.13 supported)
 uv sync --extra bcp                        # + Bayesian back end (bayesian-changepoint)
 uv run pre-commit install                  # once per clone
-uv run ruff check src/ tests/ examples/ tools/
-uv run ruff format src/ tests/ examples/ tools/   # CI checks with --check
+uv run ruff check src/ tests/ examples/ tools/ huggingface/
+uv run ruff format src/ tests/ examples/ tools/ huggingface/   # CI checks with --check
 uv run mypy src/jitterbug                  # blocking in CI (disallow_untyped_defs)
 uv run pytest -m "not slow"                # seconds
 uv run pytest                              # + Bayesian regression (~2 s more, needs --extra bcp)
@@ -157,6 +159,13 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   which the tests replace with fakes; only DuckDB is tested for real, and only the
   `test-bcp` CI job installs the `duckdb` extra. `sources` is left out of config dumps
   while empty, so result files of file-based runs are unchanged.
+- `huggingface/dataset/` holds no data: its Parquet files live only on Hugging Face and
+  `manifest.json` pins their digests, so changing the data means a new manifest entry and
+  `revision`. Never commit the files, and never run `publish.py --upload` without the
+  maintainer's explicit go-ahead in the session. The networks behind the series must stay
+  unidentifiable: do not name any, in code, docs, commits or PRs. The scripts declare
+  their dependencies inline (PEP 723), so `huggingface_hub` is not a project dependency;
+  their tests need `pyarrow` and run in the `test-bcp` CI job.
 - Plotting is matplotlib only (`JitterbugPlotter`). The plotly dashboard and
   interactive modules were removed in 2.1; do not add plotly back without an explicit
   request for interactivity.

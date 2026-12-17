@@ -172,3 +172,7 @@ examples/benchmark_report.html
 
 # Agent worktrees (Claude Code subagents)
 .claude/worktrees/
+
+# Hugging Face dataset: the data lives there, only the card and the scripts live here
+huggingface/dataset/data/
+huggingface/dataset/**/*.parquet
