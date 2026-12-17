@@ -177,8 +177,8 @@ times; the bundled file is 28,800 s (8 h) earlier.
 
 ## Anonymization
 
-The dataset does not identify the networks that host the vantage points or the networks
-on the other side of the links.
+The files do not name the networks that host the vantage points or the networks on the
+other side of the links.
 
 - Vantage point names, IP addresses (near side, far side, destinations) and AS numbers
   are replaced by opaque ids, assigned at random. The mapping is not published.
@@ -186,7 +186,9 @@ on the other side of the links.
   neighbor, a link or a destination can still be related to each other.
 - RTT values and timestamps are unmodified.
 
-Please do not attempt to re-identify the networks.
+This removes direct identifiers; it is not a guarantee of anonymity. Because the
+measurements themselves are unchanged, comparing them with other data could still reveal
+a network. Please do not attempt to re-identify the networks.
 
 ## Limitations
 
