@@ -203,11 +203,26 @@ Thanks to David D. Clark (MIT) for curating this dataset, and the larger collect
 is drawn from, over many years, with manual inspection of each of the labels the
 pipeline produced.
 
+## CAIDA projects and funding
+
+The measurements come from CAIDA's [MANIC](https://www.caida.org/projects/manic/) project
+(Measurement and Analysis of Internet Congestion), which collects TSLP data from
+[Archipelago (Ark)](https://www.caida.org/projects/ark/) vantage points.
+
+Funding, as stated by each source:
+
+- Jitterbug (PAM 2022): DARPA HR00112020014; NSF [OAC-1724853](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1724853) (PANDA) and [CNS-1925729](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1925729)
+  (FANTAIL).
+- Inferring Persistent Interdomain Congestion (SIGCOMM 2018): NSF [CNS-1413905](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1413905) and
+  [CNS-1414177](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1414177) (Mapping Interconnection in the Internet).
+- MANIC: DHS cooperative agreement FA8750-18-2-0049 and contract HHSP 233201600012C; NSF
+  [CNS-1414177](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1414177), [CNS-1513283](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1513283), [CNS-1705024](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1705024) and [OAC-1724853](https://www.nsf.gov/awardsearch/showAward?AWD_ID=1724853).
+
 ## License
 
 This dataset is available under the
 [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
-If you use it, please cite the PAM 2022 paper below.
+If you use it, please cite both papers below.
 
 ## Citation
 
@@ -220,5 +235,15 @@ If you use it, please cite the PAM 2022 paper below.
   year      = {2022},
   publisher = {Springer International Publishing},
   doi       = {10.1007/978-3-030-98785-5_7}
+}
+
+@inproceedings{dhamdhere2018inferring,
+  title     = {Inferring Persistent Interdomain Congestion},
+  author    = {Dhamdhere, Amogh and Clark, David D. and Gamero-Garrido, Alexander and Luckie, Matthew and Mok, Ricky K. P. and Akiwate, Gautam and Gogia, Kabir and Bajpai, Vaibhav and Snoeren, Alex C. and Claffy, K. C.},
+  booktitle = {Proceedings of the 2018 Conference of the ACM Special Interest Group on Data Communication (SIGCOMM '18)},
+  pages     = {1--15},
+  year      = {2018},
+  publisher = {ACM},
+  doi       = {10.1145/3230543.3230549}
 }
 ```
