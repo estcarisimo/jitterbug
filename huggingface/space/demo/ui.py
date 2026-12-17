@@ -35,7 +35,7 @@ from .settings import (
 
 logger = logging.getLogger(__name__)
 
-PAPER_URL = "https://doi.org/10.1007/978-3-030-98785-5_7"
+PAPER_URL = "https://estcarisimo.github.io/assets/pdf/papers/2022-pam-jitterbug.pdf"
 LABELS_URL = "https://doi.org/10.1145/3230543.3230549"
 REPOSITORY_URL = "https://github.com/estcarisimo/jitterbug"
 DATASET_URL = f"https://huggingface.co/datasets/{DATASET_REPO_ID}"

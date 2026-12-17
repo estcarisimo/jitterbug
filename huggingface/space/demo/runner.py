@@ -11,6 +11,7 @@ import logging
 import multiprocessing
 import resource
 import sys
+import traceback
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -166,6 +167,7 @@ def analyze(source: Path | pd.DataFrame, config: JitterbugConfig, limits: Limits
         If Jitterbug cannot read the input.
     """
     loader = DataLoader(config.input)
+    # A small compressed file can expand to any size; the memory cap of `run` stops that.
     rows = (
         len(source) if isinstance(source, pd.DataFrame) else len(loader.read_raw(source)[1].frame)
     )
@@ -300,7 +302,9 @@ def _describe(error: Exception, source: Path | pd.DataFrame) -> str:
     if "alloc" in text.lower():  # the detectors and readers wrap MemoryError in other errors
         return _OUT_OF_MEMORY
     if not isinstance(error, ValueError | ImportError):
-        logger.error("Analysis failed", exc_info=error)
+        # Not the message, which could quote an uploaded file.
+        where = "".join(traceback.format_tb(error.__traceback__))
+        logger.error("Analysis failed: %s\n%s", type(error).__name__, where)
         return "The analysis failed with an unexpected error."
     if isinstance(source, Path):
         text = text.replace(str(source), source.name)

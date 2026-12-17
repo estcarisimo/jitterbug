@@ -24,7 +24,7 @@ suggested_hardware: cpu-basic
 
 [Jitterbug](https://github.com/estcarisimo/jitterbug) infers network congestion from
 round-trip time (RTT) series. It implements the method of
-[*Jitterbug: A New Framework for Jitter-Based Congestion Inference*](https://doi.org/10.1007/978-3-030-98785-5_7)
+[*Jitterbug: A New Framework for Jitter-Based Congestion Inference*](https://estcarisimo.github.io/assets/pdf/papers/2022-pam-jitterbug.pdf)
 (PAM 2022). This Space runs the released package, `jitterbug-inference` on PyPI, on a
 series of the
 [Jitterbug TSLP RTT dataset](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)

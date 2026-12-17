@@ -5,6 +5,7 @@ CI job runs them with the Space's own `requirements.txt`.
 """
 
 import base64
+import gzip
 import json
 import os
 import re
@@ -175,6 +176,30 @@ def test_time_limit() -> None:
 def test_memory_limit() -> None:
     with pytest.raises(AnalysisError, match="more memory"):
         runner.run(make_samples(days=30), JitterbugConfig(), Limits(memory_mb=20))
+
+
+def test_unexpected_errors_are_logged_without_their_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    try:
+        raise KeyError("10.0.0.1")
+    except KeyError as e:
+        message = runner._describe(e, Path("rtts.csv"))
+    assert "unexpected error" in message
+    assert "KeyError" in caplog.text
+    assert "10.0.0.1" not in message + caplog.text.replace('raise KeyError("10.0.0.1")', "")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the memory cap is Linux only")
+def test_compressed_file_that_expands_too_much(tmp_path: Path) -> None:
+    path = tmp_path / "rtts.csv.gz"
+    with gzip.open(path, "wt") as file:
+        file.write("epoch,values\n")
+        for _ in range(100):
+            file.write("1512172800,20.0\n" * 100_000)
+    assert path.stat().st_size < 1_000_000
+    with pytest.raises(AnalysisError, match="more memory|rows"):
+        runner.run(path, JitterbugConfig(), Limits(memory_mb=200))
 
 
 # --- uploads ------------------------------------------------------------------------------
