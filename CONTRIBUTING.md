@@ -128,8 +128,8 @@ is the PyPI project page, so its links are absolute URLs.
 ## The Hugging Face dataset
 
 `huggingface/dataset/` holds the source of the dataset repository
-[`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
-(online once its first version is published): the card (`README.md`), `manifest.json`
+[`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt):
+the card (`README.md`), `manifest.json`
 (version tag, row counts and SHA-256 digests) and three scripts. The Parquet files live
 only on Hugging Face; never commit them. `uv run` installs what each script needs:
 
