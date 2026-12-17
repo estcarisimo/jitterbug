@@ -35,10 +35,20 @@ configs:
 Raw round-trip time (RTT) measurements across 115 interdomain link windows, collected
 with Time Series Latency Probes (TSLP,
 [SIGCOMM 2018 paper](https://doi.org/10.1145/3230543.3230549)), with daily congestion
-labels. These are the per-probe RTT samples from which the minimum-RTT and jitter
-signals of
+labels. It accompanies
 [*Jitterbug: A New Framework for Jitter-Based Congestion Inference*](https://estcarisimo.github.io/assets/pdf/papers/2022-pam-jitterbug.pdf)
-(PAM 2022) were derived.
+(PAM 2022).
+
+The dataset was regenerated from the same TSLP source as the paper's data and covers more
+than its evaluation set. The two are not identical:
+
+| | Paper | This dataset |
+|---|---:|---:|
+| Vantage points | 13 | 20 |
+| Far-side networks | 18 | 20 |
+| Far-side addresses | 49 | 71 |
+| RTT samples | 1.7M | 2.28M |
+| Period | 2017 to 2020 | January 2017 to May 2021 |
 
 | | |
 |---|---|
@@ -186,9 +196,9 @@ other side of the links.
   neighbor, a link or a destination can still be related to each other.
 - RTT values and timestamps are unmodified.
 
-This removes direct identifiers; it is not a guarantee of anonymity. Because the
-measurements themselves are unchanged, comparing them with other data could still reveal
-a network. Please do not attempt to re-identify the networks.
+This removes direct identifiers; it is not a guarantee of anonymity. Because RTT values
+and timestamps are unmodified, someone with access to the original measurements could
+match a series to its link. Please do not attempt to re-identify the networks.
 
 ## Limitations
 
@@ -198,6 +208,11 @@ a network. Please do not attempt to re-identify the networks.
 - Only the far side of each link is included; near-side RTTs are not.
 - The labels are the output of another inference method, not ground truth.
 - Sampling is irregular and has gaps.
+- Labels and samples do not cover exactly the same days. 160 labeled days have no RTT
+  samples (155 of them are `insufficient_samples`), and 16 days with samples, in 7 series,
+  have no label.
+- Six of those 160 labels (`s023`, `s027`, `s064`, `s092`, `s098` and `s100`) are for the
+  day that starts at the instant the series window ends.
 
 ## Acknowledgments
 
