@@ -1,0 +1,18 @@
+{
+  "repo_id": "estcarisimo/jitterbug-tslp-rtt",
+  "revision": "v1.0.0",
+  "files": {
+    "rtt.parquet": {
+      "rows": 2277227,
+      "sha256": "1dea663697e37501b712993a9aeba10792211c70bea57983d4e6054a8d95fc1d"
+    },
+    "series.parquet": {
+      "rows": 115,
+      "sha256": "519001ef2a2c6e603e45c791193436707a47312a0e5f9aefc97e8f158f716c04"
+    },
+    "labels.parquet": {
+      "rows": 2362,
+      "sha256": "21511722ce005fee93d5eb6f6817c29092c5a9eefb7948cfba0ec8bd047dc5a0"
+    }
+  }
+}
