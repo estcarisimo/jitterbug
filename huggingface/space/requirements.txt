@@ -1,0 +1,22 @@
+# Python 3.12, as in the README header. Gradio itself is pinned there (`sdk_version`) and
+# installed by the Space; keep the two lines equal.
+gradio==6.33.1
+jitterbug-inference[bcp,parquet,visualization,zstd]==2.6.0
+huggingface-hub==2.8.0
+
+# They decide the numbers, the speed or the configuration of an analysis. pydantic 2.12.5 is
+# the newest that Gradio's `mcp` extra, which the Space builder installs, accepts.
+bayesian-changepoint==1.2.2
+matplotlib==3.11.2
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+pydantic==2.12.5
+pydantic-settings==2.16.4
+ruptures==1.1.10
+scipy==1.18.1
+zstandard==0.26.0
+
+# On Linux, the CPU build of PyTorch: a tenth of the size of the default one.
+torch @ https://download.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch==2.13.0 ; sys_platform != "linux" or platform_machine != "x86_64"

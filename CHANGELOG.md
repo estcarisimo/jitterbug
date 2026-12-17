@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hosted on Hugging Face as
   [`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
   and linked from a README badge. The data is not in this repository.
+- `huggingface/space/`: a Gradio demo for a Hugging Face Space. It analyzes a series of
+  that dataset or an uploaded file with the released package and shows the change points,
+  the congested periods and the dataset's daily labels.
 
 ### Changed
 

@@ -17,14 +17,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
 from jitterbug import JitterbugAnalyzer, JitterbugConfig
 from jitterbug.io import DataLoader
 from jitterbug.models import CongestionInferenceResult, RTTDataset
 
-logger = logging.getLogger(__name__)
+from .settings import INTERVAL_CHOICES
 
-INTERVAL_CHOICES = (5, 15, 30, 60, 120, 240)
-"""Minimum-RTT intervals offered, in minutes."""
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -166,11 +166,11 @@ def analyze(source: Path | pd.DataFrame, config: JitterbugConfig, limits: Limits
         If Jitterbug cannot read the input.
     """
     loader = DataLoader(config.input)
-    rows = len(source) if isinstance(source, pd.DataFrame) else len(loader.read_raw(source)[1].frame)
+    rows = (
+        len(source) if isinstance(source, pd.DataFrame) else len(loader.read_raw(source)[1].frame)
+    )
     if rows > limits.rows:
-        raise AnalysisError(
-            f"The file has {rows:,} rows; the demo reads at most {limits.rows:,}."
-        )
+        raise AnalysisError(f"The file has {rows:,} rows; the demo reads at most {limits.rows:,}.")
     data = (
         loader.load_from_dataframe(source)
         if isinstance(source, pd.DataFrame)
@@ -200,9 +200,7 @@ def _as_array(data: RTTDataset) -> np.ndarray:
     return np.array([(m.epoch, m.rtt_value) for m in data.measurements], dtype=float).T
 
 
-def run(
-    source: Path | pd.DataFrame, config: JitterbugConfig, limits: Limits = LIMITS
-) -> Analysis:
+def run(source: Path | pd.DataFrame, config: JitterbugConfig, limits: Limits = LIMITS) -> Analysis:
     """
     Run :func:`analyze` in its own process and stop it at the time limit.
 
@@ -266,7 +264,13 @@ def _context() -> multiprocessing.context.ForkServerContext:
     """Return the fork server context, with the slow imports done once in the server."""
     context = multiprocessing.get_context("forkserver")
     context.set_forkserver_preload(
-        [__name__, "bayesian_changepoint_detection.bayesian_models", "pyarrow.parquet"]
+        [
+            __name__,
+            # Jitterbug imports these when it first needs them.
+            "ruptures",
+            "bayesian_changepoint_detection.bayesian_models",
+            "pyarrow.parquet",
+        ]
     )
     return context
 
@@ -275,6 +279,8 @@ def _work(
     sender: Connection, source: Path | pd.DataFrame, config: JitterbugConfig, limits: Limits
 ) -> None:
     """Entry point of the process: send an `Analysis`, or the text of an error."""
+    # Otherwise JitterbugAnalyzer configures INFO logging, which names uploaded files.
+    logging.basicConfig(level=logging.WARNING)
     try:
         _cap_memory(limits.memory_mb)
         outcome: Analysis | str = analyze(source, config, limits)

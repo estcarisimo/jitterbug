@@ -1,4 +1,4 @@
-"""The result figure: RTT samples, minimum RTT, change points, congested periods, labels."""
+"""The result figure: RTT samples, minimum RTT, change points, congestion and labels."""
 
 import io
 from datetime import UTC, datetime, timedelta
@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
@@ -74,7 +75,27 @@ def axis_top(samples: np.ndarray, minimum: np.ndarray) -> float:
     return float(top + 0.08 * max(top - floor, 1.0))
 
 
-def render(analysis: Analysis, labels: pd.DataFrame | None, title: str, narrow: bool) -> bytes:
+def break_gaps(minimum: np.ndarray, minutes: int) -> np.ndarray:
+    """
+    Insert a NaN wherever the series has no samples for a while, so the line stops there.
+
+    Parameters
+    ----------
+    minimum : np.ndarray
+        Epochs and RTTs of the minimum-RTT intervals, shape ``(2, n)``.
+    minutes : int
+        Interval length.
+
+    Returns
+    -------
+    np.ndarray
+        The same points, plus one NaN column per gap longer than four intervals.
+    """
+    gaps = np.flatnonzero(np.diff(minimum[0]) > 4 * minutes * 60) + 1
+    return np.insert(minimum, gaps, np.nan, axis=1)
+
+
+def render(analysis: Analysis, labels: pd.DataFrame | None, narrow: bool) -> bytes:
     """
     Draw the figure.
 
@@ -84,8 +105,6 @@ def render(analysis: Analysis, labels: pd.DataFrame | None, title: str, narrow: 
         The run to draw.
     labels : pd.DataFrame | None
         Daily labels of a dataset series (``Dataset.labels``); ``None`` for an upload.
-    title : str
-        First line of the figure.
     narrow : bool
         ``True`` for a portrait figure that stays readable on a phone.
 
@@ -95,12 +114,12 @@ def render(analysis: Analysis, labels: pd.DataFrame | None, title: str, narrow: 
         PNG image.
     """
     present = [] if labels is None else [a for a in ASSERTIONS if (labels.assertion == a).any()]
-    main_height = 3.3 if narrow else 4.2
-    label_height = 0.22 * len(present) + 0.1
+    main_height = 2.8 if narrow else 4.2
+    label_height = (0.32 if narrow else 0.22) * len(present) + 0.1
     heights = [main_height, label_height] if present else [main_height]
     figure = Figure(
-        figsize=(4.2 if narrow else 11.5, sum(heights) + (1.75 if present else 1.1)),
-        dpi=200 if narrow else 130,
+        figsize=(3.4 if narrow else 11.5, sum(heights) + (1.75 if present else 1.1)),
+        dpi=240 if narrow else 130,
         layout="constrained",
         facecolor="white",
     )
@@ -110,13 +129,13 @@ def render(analysis: Analysis, labels: pd.DataFrame | None, title: str, narrow: 
     font = 8 if narrow else 10
 
     _draw_rtt(rtt_axis, analysis, font)
-    figure.suptitle(title, x=0.01, ha="left", fontsize=font + 2, color=INK)
     if present and labels is not None:
-        _draw_labels(axes[1, 0], labels, present, font)
-    locator = mdates.AutoDateLocator(tz=UTC, maxticks=5 if narrow else 10)
+        _draw_labels(axes[1, 0], labels, present, font, narrow)
+    locator = mdates.AutoDateLocator(tz=UTC, minticks=3, maxticks=5 if narrow else 10)
     bottom = axes[-1, 0]
     bottom.xaxis.set_major_locator(locator)
     bottom.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator, tz=UTC))
+    bottom.xaxis.get_offset_text().set(fontsize=font, color=MUTED_INK)
     bottom.set_xlabel("Time (UTC)", fontsize=font, color=MUTED_INK)
     figure.legend(
         handles=_legend_handles(),
@@ -132,7 +151,7 @@ def render(analysis: Analysis, labels: pd.DataFrame | None, title: str, narrow: 
     return buffer.getvalue()
 
 
-def _draw_rtt(axis, analysis: Analysis, font: int) -> None:  # noqa: ANN001
+def _draw_rtt(axis: Axes, analysis: Analysis, font: int) -> None:
     """Draw samples, minimum RTT, change points and congested periods."""
     drawn, _ = thin(analysis.samples)
     axis.scatter(_dates(drawn[0]), drawn[1], s=2, color=SAMPLE, linewidths=0, rasterized=True)
@@ -141,7 +160,9 @@ def _draw_rtt(axis, analysis: Analysis, font: int) -> None:  # noqa: ANN001
         axis.axvspan(start, end, color=CONGESTED, alpha=0.18, linewidth=0)
     for point in _dates(analysis.change_points):
         axis.axvline(point, color=INK, linewidth=0.7, linestyle=(0, (4, 3)))
-    axis.plot(_dates(analysis.minimum[0]), analysis.minimum[1], color=MINIMUM, linewidth=1.2)
+    minutes = analysis.result.metadata["config"]["data_processing"]["minimum_interval_minutes"]
+    line = break_gaps(analysis.minimum, minutes)
+    axis.plot(_dates(line[0]), line[1], color=MINIMUM, linewidth=1.2)
 
     top = axis_top(analysis.samples, analysis.minimum)
     floor = analysis.minimum[1].min()
@@ -160,14 +181,19 @@ def _draw_rtt(axis, analysis: Analysis, font: int) -> None:  # noqa: ANN001
     axis.set_axisbelow(True)
 
 
-def _draw_labels(axis, labels: pd.DataFrame, present: list[str], font: int) -> None:  # noqa: ANN001
+def _draw_labels(
+    axis: Axes, labels: pd.DataFrame, present: list[str], font: int, narrow: bool
+) -> None:
     """Draw one lane per label value, with a block for each day that has it."""
     for lane, assertion in enumerate(present):
         days = labels.loc[labels.assertion == assertion, "day_utc"]
         starts = [datetime.fromisoformat(day).replace(tzinfo=UTC) for day in days]
         spans = [(mdates.date2num(start), 0.94) for start in starts]
         axis.broken_barh(spans, (lane - 0.36, 0.72), color=LABEL, linewidth=0)
-    axis.set_yticks(range(len(present)), [ASSERTIONS[assertion] for assertion in present])
+    names = [ASSERTIONS[assertion] for assertion in present]
+    if narrow:
+        names = [name.replace(" ", "\n", 1) for name in names]
+    axis.set_yticks(range(len(present)), names)
     axis.set_ylim(len(present) - 0.5, -0.5)
     axis.set_title(
         "Daily labels of the dataset (another method's output, not ground truth)",
@@ -179,7 +205,7 @@ def _draw_labels(axis, labels: pd.DataFrame, present: list[str], font: int) -> N
     _style(axis, font)
 
 
-def _style(axis, font: int) -> None:  # noqa: ANN001
+def _style(axis: Axes, font: int) -> None:
     """Apply the quiet axis style shared by both panels."""
     axis.spines[["top", "right", "left"]].set_visible(False)
     axis.spines["bottom"].set_color(GRID)

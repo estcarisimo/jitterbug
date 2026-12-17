@@ -113,9 +113,7 @@ def open_dataset() -> Dataset:
     from huggingface_hub import hf_hub_download
 
     paths = [
-        Path(
-            hf_hub_download(DATASET_REPO_ID, name, repo_type="dataset", revision=DATASET_REVISION)
-        )
+        Path(hf_hub_download(DATASET_REPO_ID, name, repo_type="dataset", revision=DATASET_REVISION))
         for name in names
     ]
     return Dataset(*paths, origin=f"revision {DATASET_REVISION}")

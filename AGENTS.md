@@ -61,6 +61,8 @@ examples/network_analysis/data/raw.csv         PAM 2022 dataset (47 163 RTT samp
 examples/network_analysis/expected_results/    reference output of the paper (BCP + KS)
 huggingface/dataset/     card, manifest and validate/publish/download scripts of the Hugging Face
                          dataset estcarisimo/jitterbug-tslp-rtt (the data is not in Git)
+huggingface/space/       Gradio demo for a Hugging Face Space: app.py (entry point), demo/
+                         (dataset, settings, runner with the limits, figure, page, ui)
 docs/                    Markdown guides + API stubs, built into the MkDocs site (mkdocs.yml)
 ```
 
@@ -166,6 +168,13 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   unidentifiable: do not name any, in code, docs, commits or PRs. The scripts declare
   their dependencies inline (PEP 723), so `huggingface_hub` is not a project dependency;
   their tests need `pyarrow` and run in the `test-bcp` CI job.
+- `huggingface/space/` runs the released package pinned in its `requirements.txt`, not
+  `src/`, through the public API only. Gradio is not a project dependency: its tests skip
+  everywhere but in the `space` CI job, which installs that file. `sdk_version` in its
+  README header and `gradio==` in `requirements.txt` must match. Both detectors need memory
+  quadratic in the number of minimum-RTT intervals, so keep the caps of `demo/runner.py`
+  when changing it. Nobody deploys from CI; do not create or push to a Space without the
+  maintainer's explicit go-ahead.
 - Plotting is matplotlib only (`JitterbugPlotter`). The plotly dashboard and
   interactive modules were removed in 2.1; do not add plotly back without an explicit
   request for interactivity.
