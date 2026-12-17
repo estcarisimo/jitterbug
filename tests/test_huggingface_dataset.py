@@ -290,6 +290,14 @@ def test_ready_card_is_accepted(scripts: Any) -> None:
     assert scripts.publish.check_card(READY_CARD) == []
 
 
+def test_committed_card_is_ready(scripts: Any) -> None:
+    card = (SCRIPTS / "README.md").read_text(encoding="utf-8")
+    assert scripts.publish.check_card(card) == []
+    assert "\nlicense: cc-by-4.0\n" in card
+    unlicensed = card.replace("\nlicense: cc-by-4.0\n", "\n")
+    assert scripts.publish.check_card(unlicensed) == ["README.md: no license in the front matter"]
+
+
 class FakeApi:
     """The part of ``huggingface_hub.HfApi`` that ``publish.py`` uses, recording calls."""
 

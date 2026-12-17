@@ -13,7 +13,7 @@ tags:
   - change-point-detection
 size_categories:
   - 1M<n<10M
-# license: TODO (maintainer decision, see "License" below)
+license: cc-by-4.0
 configs:
   - config_name: rtt
     default: true
@@ -205,7 +205,9 @@ pipeline produced.
 
 ## License
 
-TODO: maintainer decision.
+This dataset is available under the
+[Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+If you use it, please cite the PAM 2022 paper below.
 
 ## Citation
 
