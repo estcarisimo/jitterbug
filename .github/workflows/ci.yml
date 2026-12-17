@@ -29,10 +29,10 @@ jobs:
         run: uv sync --locked --extra visualization --extra clustering --extra zstd --extra parquet
 
       - name: Ruff lint
-        run: uv run ruff check src/ tests/ examples/ tools/
+        run: uv run ruff check src/ tests/ examples/ tools/ huggingface/
 
       - name: Ruff format check
-        run: uv run ruff format --check src/ tests/ examples/ tools/
+        run: uv run ruff format --check src/ tests/ examples/ tools/ huggingface/
 
       - name: mypy
         run: uv run mypy src/jitterbug

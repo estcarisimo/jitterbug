@@ -21,8 +21,8 @@ Add `--extra bcp` for the Bayesian back end used in the paper (`bayesian-changep
 Run the same checks CI runs:
 
 ```bash
-uv run ruff check src/ tests/ examples/ tools/
-uv run ruff format --check src/ tests/ examples/ tools/
+uv run ruff check src/ tests/ examples/ tools/ huggingface/
+uv run ruff format --check src/ tests/ examples/ tools/ huggingface/
 uv run mypy src/jitterbug            # blocking in CI
 uv run pytest -m "not slow"          # a few seconds
 uv run pytest                        # + the Bayesian regression tests (~2 s more, needs --extra bcp)
@@ -124,6 +124,26 @@ uploads an existing tag that was not published automatically.
 The distribution is named `jitterbug-inference` because `jitterbug` on PyPI belongs to
 an unrelated project; the import package and the command stay `jitterbug`. The README
 is the PyPI project page, so its links are absolute URLs.
+
+## The Hugging Face dataset
+
+`huggingface/dataset/` holds the source of the dataset repository
+[`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
+(online once its first version is published): the card (`README.md`), `manifest.json`
+(version tag, row counts and SHA-256 digests) and three scripts. The Parquet files live
+only on Hugging Face; never commit them. `uv run` installs what each script needs:
+
+```bash
+uv run huggingface/dataset/download.py           # fetch the pinned version and check it
+uv run huggingface/dataset/validate.py FOLDER    # check a local copy
+uv run huggingface/dataset/publish.py FOLDER     # maintainer: dry run; --upload publishes
+```
+
+`publish.py` refuses to continue while the card has a TODO or no license, or if the data
+fails validation. It uploads the card and the three Parquet files, nothing else, and tags
+the commit. It needs `hf auth login` and an existing dataset repository. Publishing is
+manual on purpose, so that no write token is stored in GitHub. For a new version, set
+`revision` and the digests in `manifest.json` in a PR first.
 
 ## Reporting issues
 

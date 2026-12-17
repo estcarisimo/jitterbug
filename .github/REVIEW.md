@@ -33,8 +33,8 @@ maintainer would be: concrete, evidence-based findings with file:line, and no pr
    finding is itself a finding.
 3. The diff under review is `git diff origin/main...HEAD` in your worktree.
 4. `uv sync --extra visualization`, then run and report verbatim:
-   `uv run ruff check src/ tests/ examples/ tools/`,
-   `uv run ruff format --check src/ tests/ examples/ tools/`,
+   `uv run ruff check src/ tests/ examples/ tools/ huggingface/`,
+   `uv run ruff format --check src/ tests/ examples/ tools/ huggingface/`,
    `uv run mypy src/jitterbug`, `uv run pytest -m "not slow" -q`.
 
 ## What to check
