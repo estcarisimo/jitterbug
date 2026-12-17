@@ -196,9 +196,7 @@ other side of the links.
   neighbor, a link or a destination can still be related to each other.
 - RTT values and timestamps are unmodified.
 
-This removes direct identifiers; it is not a guarantee of anonymity. Because RTT values
-and timestamps are unmodified, someone with access to the original measurements could
-match a series to its link. Please do not attempt to re-identify the networks.
+Please do not attempt to re-identify the networks.
 
 ## Limitations
 
