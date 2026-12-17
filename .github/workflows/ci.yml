@@ -124,6 +124,26 @@ jobs:
       - name: Run the full suite, including the Bayesian regression tests
         run: uv run pytest tests/ -m "slow or not slow"
 
+  space:
+    name: space (Gradio demo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # The Space runs the released package with its own pins, so this job does too. The
+      # other jobs do not install Gradio and skip these tests.
+      - name: Test the demo with the Space's requirements
+        run: >-
+          uv run --no-project --python 3.12
+          --with-requirements huggingface/space/requirements.txt --with pytest
+          python -m pytest tests/test_huggingface_space.py
+
   build:
     name: build
     runs-on: ubuntu-latest

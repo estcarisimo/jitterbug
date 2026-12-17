@@ -145,6 +145,21 @@ the commit. It needs `hf auth login` and an existing dataset repository. Publish
 manual on purpose, so that no write token is stored in GitHub. For a new version, set
 `revision` and the digests in `manifest.json` in a PR first.
 
+## The Hugging Face Space
+
+`huggingface/space/` is a Gradio demo of the released package. Run it, and its tests, with
+the Space's own pinned requirements:
+
+```bash
+uv run --no-project --python 3.12 --with-requirements huggingface/space/requirements.txt \
+    python huggingface/space/app.py              # DATASET_DIR=FOLDER reads a local dataset
+uv run --no-project --python 3.12 --with-requirements huggingface/space/requirements.txt \
+    --with pytest python -m pytest tests/test_huggingface_space.py
+```
+
+After a release, update `jitterbug-inference` in `requirements.txt`. Deployment is manual,
+by the maintainer: upload the folder to the Space.
+
 ## Reporting issues
 
 Use the issue templates. For security problems follow `SECURITY.md` instead of opening
