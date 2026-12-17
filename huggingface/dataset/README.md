@@ -40,7 +40,7 @@ labels. It accompanies
 (PAM 2022).
 
 The dataset was regenerated from the same TSLP source as the paper's data and covers more
-than its evaluation set. The two are not identical:
+than its evaluation set. Whether it includes every series of that set was not verified.
 
 | | Paper | This dataset |
 |---|---:|---:|
