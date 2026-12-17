@@ -30,8 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jitterbug.io.sources`. See `docs/DATA_SOURCES.md`.
 - `huggingface/dataset/`: card, manifest and scripts (`validate.py`, `publish.py`,
   `download.py`) for the anonymized TSLP RTT dataset that accompanies the PAM 2022 paper,
-  to be hosted on Hugging Face as `estcarisimo/jitterbug-tslp-rtt`. The data is not in
-  this repository.
+  hosted on Hugging Face as
+  [`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
+  and linked from a README badge. The data is not in this repository.
 
 ### Changed
 
