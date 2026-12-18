@@ -57,8 +57,8 @@ test on a 2-core laptop (Intel i5-5257U); memory is the peak of the whole proces
 | Intervals | ruptures | bcp |
 |---|---|---|
 | 1,505 (240 minutes) | 3 s, 0.5 GB | 9 s, 0.8 GB |
-| 3,000 (120 minutes) | 7 s, 0.7 GB | 18 s, 1.1 GB |
-| 5,978 (60 minutes) | 26 s, 1.2 GB | 75 s, 2.3 GB |
+| 3,000 (120 minutes) | 7 s, 0.7 GB | 35 s, 1.1 GB |
+| 5,978 (60 minutes) | 26 s, 1.2 GB | 182 s, 2.3 GB |
 | 23,770 (15 minutes) | over 5 GB, stopped | over 5 GB, stopped |
 
 The number of samples hardly matters; the number of intervals does, because both detectors

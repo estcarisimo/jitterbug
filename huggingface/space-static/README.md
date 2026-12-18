@@ -89,21 +89,23 @@ CI where PyTorch is installed):
 | Run time | 300 seconds, or the Stop button |
 
 Both detectors need memory quadratic in the number of minimum-RTT intervals, and WebAssembly
-gives a page at most 4 GB. Measured with Node 26 and Pyodide 0.29.5 on a 2-core laptop (KS
-test; the time includes reading the series and drawing the figure, and the first analysis of
-a visit also pays a few seconds of imports):
+gives a page at most 4 GB. Measured with Jitterbug 2.7.0, Node 26 and Pyodide 0.29.5 on a
+2-core laptop (KS test; each value is the first analysis of a new worker, so the time includes
+its imports, reading the series and drawing the figure):
 
 | Series, intervals | bcp | ruptures |
 |---|---|---|
-| `s106`, 1,440 (15 minutes) | 16 s, 0.36 GB | 13 s, 0.30 GB |
-| `s023`, 2,453 (15 minutes) | 22 s, 0.52 GB | 78 s, 0.43 GB |
-| `s092`, 1,505 (240 minutes) | 20 s, 0.52 GB | 20 s, 0.45 GB |
-| `s092`, 3,000 (120 minutes) | 24 s, 0.74 GB | 24 s, 0.62 GB |
-| `s092`, 5,978 (60 minutes), over the limit | 52 s, 1.93 GB | 49 s, 1.16 GB |
+| `s106`, 1,440 (15 minutes) | 11 s, 0.35 GB | 6 s, 0.29 GB |
+| `s023`, 2,453 (15 minutes) | 30 s, 0.51 GB | 66 s, 0.42 GB |
+| `s092`, 1,505 (240 minutes) | 14 s, 0.42 GB | 10 s, 0.42 GB |
+| `s092`, 3,000 (120 minutes) | 39 s, 0.72 GB | 14 s, 0.61 GB |
+| `s092`, 5,978 (60 minutes), over the limit | 149 s, 1.89 GB | 33 s, 1.13 GB |
 
 Memory is the WebAssembly heap. In headless Chromium the largest renderer process peaked at
-1.3 GB with 3,000 intervals (ruptures). The run time of `ruptures` depends on the series more
-than that of `bcp`. Over the limit, the page names the shortest interval length that fits.
+1.3 GB with 3,000 intervals (ruptures, with Jitterbug 2.6.0). The run time of `ruptures`
+depends on the series more than that of `bcp`. Since 2.7.0 `bcp` standardizes its input: on
+the four series within the limit it took 1.4 to 2.4 times as long as with 2.6.0, in the same
+memory. Over the limit, the page names the shortest interval length that fits.
 
 ## Preview locally
 

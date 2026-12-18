@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Jitterbug 2.7.0. Their `bcp` detector therefore standardizes its input
   (`bcp_standardize`): on the paper dataset it reports 35 periods, 15 of them congested
   (28 and 14 with 2.6.0). `ruptures` is unchanged. The in-browser demo's NumPy port of
-  `bayesian-changepoint` needed no change.
+  `bayesian-changepoint` needed no change. The run times in the two READMEs are measured
+  again: at the demos' limit of 3,000 intervals `bcp` takes about twice as long as with
+  2.6.0 (39 s in the browser and 35 s natively on a 2-core laptop), in the same memory.
 
 ## [2.7.0] - 2026-12-18
 
