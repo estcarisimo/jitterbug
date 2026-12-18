@@ -204,8 +204,9 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   PyPI sdist by `tools/build_ruptures_wasm_wheel.sh`; never edit the wheel or vendor a
   rewritten `ruptures`, rebuild it (the `space-static-wheel` CI job checks the bytes).
   `bcp`, the page's default detector, runs on `bcp_numpy/`: a NumPy port of exactly what
-  `BayesianChangePointDetector` calls in `bayesian-changepoint` 1.2.2
-  (`offline_changepoint_detection`, offline `StudentT`, `const_prior` with its float32 log),
+  `BayesianChangePointDetector` calls in `bayesian-changepoint` 1.3.0
+  (`offline_changepoint_marginals`, and `offline_changepoint_detection` for the released
+  Jitterbug the page pins, up to 2.7.0; offline `StudentT`, `const_prior` with its float32 log),
   which the worker installs as `bayesian_changepoint_detection` because PyTorch does not run
   in Pyodide. It is not a silent substitute: the page names it, and its tests compare it with
   the real package (tight tolerance; identical periods and paper goldens). Change it only
@@ -229,11 +230,14 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   request for interactivity.
 - The ruptures detector retries with a lower penalty and tags those results
   `ruptures_<model>_lowpen`.
-- The `bcp` extra is the PyPI distribution `bayesian-changepoint` (>= 1.2), imported as
+- The `bcp` extra is the PyPI distribution `bayesian-changepoint` (>= 1.3.0), imported as
   `bayesian_changepoint_detection`. The older PyPI names `bayescd` and
   `bayesian-changepoint-detection` are Kulick's unmaintained releases; never depend on
-  them. Do not pass `truncate=` to `offline_changepoint_detection` (deprecated in 1.2;
-  the exact sum is as fast and gives the same result on the paper dataset).
+  them. The detector calls `offline_changepoint_marginals` (1.3.0): the log probability of a
+  change point at each index, which is all it thresholds, without the `[T, T]` tables of
+  `offline_changepoint_detection` (same posterior, `exp(Pcp).sum(0)` within 1e-9; a tenth of
+  the time and memory at 1,440 intervals). Do not go back to the table, and do not pass
+  `truncate=` to `offline_changepoint_detection` (deprecated in 1.2).
 - Ruff 0.16 formats fenced Python blocks inside Markdown files in the paths it is
   given; `README.md` is deliberately not in the CI paths yet.
 - The `examples/` scripts and notebooks are not run in CI; `tests/test_cli.py` is the

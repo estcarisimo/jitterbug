@@ -38,11 +38,13 @@ not ground truth.
 
 The default detector is `bcp`, the Bayesian offline change point detection of the paper,
 through the package [`bayesian-changepoint`](https://pypi.org/project/bayesian-changepoint/)
-1.2.2. That package needs PyTorch, which Pyodide does not have. So the Space ships
-`bcp_numpy/`, a NumPy and SciPy port of the three parts of it that Jitterbug uses
-(`offline_changepoint_detection`, the `StudentT` likelihood and `const_prior`: the same
-algorithm, signatures and float32 prior), and installs it in the browser under the package's
-import name. The released Jitterbug then runs `algorithm: bcp` unchanged. A note at the top of
+1.3.0. That package needs PyTorch, which Pyodide does not have. So the Space ships
+`bcp_numpy/`, a NumPy and SciPy port of the parts of it that Jitterbug uses
+(`offline_changepoint_detection`, which Jitterbug calls up to 2.7.0, and
+`offline_changepoint_marginals`, which later releases call for the same probabilities without
+the detector's tables; the `StudentT` likelihood and `const_prior`: the same algorithm,
+signatures and float32 prior), and installs it in the browser under the package's import
+name. The released Jitterbug then runs `algorithm: bcp` unchanged. A note at the top of
 the page, always shown, says that the Bayesian step runs on the port, and the footer names it. `bcp_numpy/LICENSE` is the original's MIT
 license.
 
@@ -152,5 +154,5 @@ in `jitterbug_web/dataset.py`, the limits are in `jitterbug_web/runner.py`, and 
 version, packages and wheels are at the top of `worker.js`. A new Pyodide version with another
 Python needs a new `ruptures` wheel: change the versions in
 `tools/build_ruptures_wasm_wheel.sh` and run it. `bcp_numpy/` follows `bayesian-changepoint`
-1.2.2: if Jitterbug's `bcp` detector or that package change, change the port with them; the
+1.3.0: if Jitterbug's `bcp` detector or that package change, change the port with them; the
 comparison tests fail otherwise.

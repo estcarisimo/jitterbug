@@ -201,7 +201,7 @@ def bcp_implementation() -> str:
     Returns
     -------
     str
-        For example ``NumPy port of bayesian-changepoint==1.2.2``, or ``not installed``.
+        For example ``NumPy port of bayesian-changepoint==1.3.0``, or ``not installed``.
     """
     try:
         import bayesian_changepoint_detection as package

@@ -54,16 +54,10 @@ class ChangePointDetector:
         if self.config.algorithm == "ruptures":
             return RupturesDetector(self.config)
         elif self.config.algorithm == "bcp":
-            try:
-                from .algorithms import BayesianChangePointDetector
+            from .algorithms import BayesianChangePointDetector
 
-                return BayesianChangePointDetector(self.config)
-            except ImportError as e:
-                raise ImportError(
-                    "bayesian_changepoint_detection package is required for BCP detection. "
-                    "Install the bcp extra: pip install 'jitterbug-inference[bcp]' "
-                    "(or pip install bayesian-changepoint)."
-                ) from e
+            # Its ImportError says what to install: the extra, or a newer library.
+            return BayesianChangePointDetector(self.config)
         else:
             raise ValueError(f"Unknown change point detection algorithm: {self.config.algorithm}")
 

@@ -286,6 +286,12 @@ static demo) and `ruptures`. Two synthetic workloads (`eval_workload.py`) have t
 noise and the same 15 ms episode of 4 hours every day, at a level of 55 ms (`high-level`:
 `bcp` on the raw input reports nothing) and of 1 ms (`low-level`: `bcp` reports every edge).
 
+Up to 2.7.0 the detector built the tables of `offline_changepoint_detection`; later
+releases call `offline_changepoint_marginals` and cost much less, see
+[Without the tables](#without-the-tables) below. The first table and the list after it
+describe the releases up to 2.7.0, and the `pyodide` back end still measures them, since it
+runs the release the demo pins (`pyodide-src` runs this checkout instead).
+
 The numbers below are from one laptop-class machine (4 cores, 7.8 GB) that was running
 other jobs, at `e6db218`, before `bcp` standardized its input: with the standardized
 input (the default since) the level no longer matters, `bcp` reports every edge in both
@@ -345,3 +351,54 @@ What the measurements show:
 Not measured: 11,520 bins with either Bayesian back end (about 6.4 GB and 5.3 GB predicted,
 on a 7.8 GB machine), a real browser tab (Node only), a GPU (`bcp_device`), and wall time
 on a quiet machine.
+
+### Without the tables
+
+Jitterbug only thresholds the probability of a change point at each index, which was the
+column sums of the table `Pcp`. `offline_changepoint_marginals` (`bayesian-changepoint`
+1.3.0, ported to `bcp_numpy/`) returns the logarithm of exactly that from one backward and
+one forward pass over the segments: the same posterior, without the `[T, T]` tables. Its
+time is quadratic whatever the data, and it keeps `4 n²` bytes between the two passes up to
+8,192 bins and nothing quadratic beyond (it then evaluates the segment likelihoods twice).
+
+Same machine, same workloads, standardized input (the default), at the commit that made
+the change; the machine was otherwise idle, so these are wall-clock seconds of the
+`detect` call, and memory is again what the call adds. The two workloads cost the same
+(within 5%), so each cell is their mean. `pyodide` is the release the demo pins (2.7.0,
+with the tables) for comparison:
+
+| bins (days at 15 min) | `torch` s | `numpy` s | `pyodide-src` s | `pyodide` (2.7.0) s | `torch` MB | `numpy` MB | `pyodide-src` MB | `pyodide` (2.7.0) MB |
+|---|---|---|---|---|---|---|---|---|
+| 500 (5) | 0.13 | 0.05 | 0.18 | | <1 | <1 | <1 | |
+| 1,440 (15) | 0.46 | 0.21 | 0.49 | 5.4 | 6 | <1 | <1 | 88 |
+| 2,880 (30) | 1.2 | 0.62 | 1.2 | | 47 | 25 | 0 to 42 | |
+| 3,000 (demo cap) | | | 1.2 | 25 | | | 42 | 445 |
+| 5,760 (60) | 3.3 | 2.0 | 3.4 | | 206 | 120 | 152 | |
+| 11,520 (120) | 16 | 11 | 17 | | <1 | <1 | <1 | |
+
+Every back end reports the same number of change points at each length (10, 30, 60, 120
+and 241; 62 at 3,000). On the data of the [Baseline](#baseline), with each window in a
+fresh process and two processes at a time, the stage went from the tables to this function
+as follows (`torch`, one thread):
+
+| 157 windows of at most 15 days | 2.7.0, `bayesian-changepoint` 1.2.2 | this function, 1.3.0 |
+|---|---|---|
+| `bcp`: seconds per window, median (largest) | 6.28 (15.0) | 0.46 (0.66) |
+| `bcp`: seconds in all | 1,013 | 66 |
+| `bcp`: memory added by the call, median (MB) | 104 | 17 |
+| `bcp`: peak of the process, median (MB) | 470 | 383 |
+| `bcp_standardize: false`: seconds per window, median (largest) | 2.59 (9.0) | 0.44 (0.65) |
+| `bcp_standardize: false`: seconds in all | 436 | 64 |
+
+The detections are the same: in each of the 157 windows, with either input, the indices
+above the threshold are identical (6,224 change points with the standardized input, 2,153
+with the raw one), the probabilities differ by at most 4e-11, and none is closer than 1e-5
+to the threshold of 0.25. `evaluate.py` gives identical results files but for the run
+times, planted changes included, so every table of the [Baseline](#baseline) stands.
+
+What changes in the list above: the time no longer depends on whether `bcp` finds changes;
+the largest series within 1 GB is no longer set by the detector's tables (11,520 bins add
+less memory than 5,760, at 16 s); and at the demos' cap of 3,000 intervals the browser
+needs 1.2 s and 42 MB of heap for the detector instead of 25 s and 445 MB. The demos keep
+their cap, which `ruptures` needs as before, and they run 2.7.0 until they pin a later
+release. Not measured: series longer than 11,520 bins, a real browser tab, a GPU.

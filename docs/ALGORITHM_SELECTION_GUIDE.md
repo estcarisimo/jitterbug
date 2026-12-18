@@ -96,6 +96,12 @@ dataset the detection stage takes 2.4 times the CPU time of the raw input (media
 6.8 s, largest 6.8 s to 14.7 s, on a 4-core laptop). Peak memory is the same (about 100 MiB
 above the rest of the process at 1,440 bins).
 
+That is the cost up to 2.7.0. Later releases compute the same probabilities without the
+detector's tables (`offline_changepoint_marginals` of `bayesian-changepoint` 1.3.0): the
+run time no longer depends on the data, and on the same windows the stage takes a median of
+0.46 s with the standardized input and 0.44 s with the raw one, in under 20 MiB. See
+[Evaluation](EVALUATION.md#cost-of-the-bayesian-detector).
+
 ## 🎯 Algorithm Selection Matrix
 
 | Criteria | Ruptures | BCP |

@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `bcp` detector is about ten times faster and needs a fraction of the memory, with
+  the same results. It now calls `offline_changepoint_marginals` of `bayesian-changepoint`
+  1.3.0, which returns the log probability of a change point at each index (the only thing
+  the detector thresholds) from one backward and one forward pass, without the two
+  `[T, T]` tables of `offline_changepoint_detection` whose column sums it read before. The
+  posterior, prior, likelihood, standardization (`bcp_standardize`), device (`bcp_device`)
+  and threshold are unchanged. On the 157 windows of 15 days of the
+  `estcarisimo/jitterbug-tslp-rtt` dataset (4-core laptop, one thread), the detection
+  stage takes a median of 0.46 s per window instead of 6.28 s (66 s instead of 1,013 s in
+  all) and adds 17 MB to the process instead of 104 MB; with `bcp_standardize: false`,
+  0.44 s instead of 2.59 s. The run time no longer depends on how many change points the
+  series holds, and above 8,192 intervals the memory grows with the length of the series
+  instead of its square: 11,520 intervals, which did not fit in 4 GB before, take 16 s.
+  Every window gives the same change point indices as before (probabilities within
+  4e-11), the harness of `docs/EVALUATION.md` gives the same tables, and the paper dataset
+  still gives 35 periods, 15 of them congested (28 and 14 with `bcp_standardize: false`).
+  The `bcp` extra therefore requires `bayesian-changepoint` >= 1.3.0 (it was >= 1.2); with
+  an older one installed the detector says so. See `docs/EVALUATION.md`.
+- The in-browser demo's NumPy port of the Bayesian detector
+  (`huggingface/space-static/bcp_numpy/`) follows `bayesian-changepoint` 1.3.0: it adds
+  `offline_changepoint_marginals`, tested against the PyTorch function and against the
+  column sums of its own table (within 1e-9), and keeps `offline_changepoint_detection`
+  for Jitterbug 2.7.0, which both demos still pin. The demos change nothing until they pin
+  a release with this change; measured in Pyodide under Node with this checkout, the
+  detector then takes 0.5 s instead of 5.4 s at 1,440 intervals and 1.2 s instead of 25 s
+  at the limit of 3,000, where it adds 42 MB to the heap instead of 445 MB.
+  `tools/evaluation/profile_bcp.py` has a `pyodide-src` back end for that measurement and
+  no longer reports the rows of the table.
 - The two Hugging Face demos (`huggingface/space/`, `huggingface/space-static/`) run
   Jitterbug 2.7.0. Their `bcp` detector therefore standardizes its input
   (`bcp_standardize`): on the paper dataset it reports 35 periods, 15 of them congested

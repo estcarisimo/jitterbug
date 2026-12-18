@@ -321,15 +321,15 @@ wheels = [
 
 [[package]]
 name = "bayesian-changepoint"
-version = "1.2.2"
+version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f4/9d/883d976ba32099a3be4b41d21e6705984806db370bc18d7fb9a740a19621/bayesian_changepoint-1.2.2.tar.gz", hash = "sha256:7f9c372a50eebb34337dae43d1e572d664c9ea4c1d91b692a8bf2a638f3b8470", size = 124959, upload-time = "2026-11-06T02:44:27.211Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1f/60/091389edc61855eb6ee818c5e4c2a9633177dc734e03f03369629a1b9201/bayesian_changepoint-1.3.0.tar.gz", hash = "sha256:edfea007c219df3f327388c5e7d531f407dca82fc460895027acbde00f6879cd", size = 113989, upload-time = "2026-12-18T19:52:53.721Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/de/e8/cfcb8d33f2593e3b403754b36640b8b47b0f97c3f2c821b68d906cd754b1/bayesian_changepoint-1.2.2-py3-none-any.whl", hash = "sha256:4fae9049beaeeb866f0ba21f3c63d57e695a28efdb052445e6cd6b261ccd089f", size = 57435, upload-time = "2026-11-06T02:44:25.76Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/d0/2f6a188fc7a4291ed7e83d88c860a76f2437be0e48a6151b5ec762fe40b0/bayesian_changepoint-1.3.0-py3-none-any.whl", hash = "sha256:5748d1e039b13f3befad801f9ffa3784cdb7a069deb1fe1daf89277a811bd5cf", size = 50154, upload-time = "2026-12-18T19:52:52.641Z" },
 ]
 
 [[package]]
@@ -1530,8 +1530,8 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bayesian-changepoint", marker = "extra == 'all'", specifier = ">=1.2" },
-    { name = "bayesian-changepoint", marker = "extra == 'bcp'", specifier = ">=1.2" },
+    { name = "bayesian-changepoint", marker = "extra == 'all'", specifier = ">=1.3.0" },
+    { name = "bayesian-changepoint", marker = "extra == 'bcp'", specifier = ">=1.3.0" },
     { name = "clickhouse-connect", marker = "extra == 'all'", specifier = ">=0.8" },
     { name = "clickhouse-connect", marker = "extra == 'clickhouse'", specifier = ">=0.8" },
     { name = "duckdb", marker = "extra == 'all'", specifier = ">=1.1" },
@@ -1785,7 +1785,7 @@ dependencies = [
     { name = "overrides", marker = "python_full_version < '3.12'" },
     { name = "packaging" },
     { name = "prometheus-client" },
-    { name = "pywinpty", marker = "os_name == 'nt' and sys_platform != 'linux'" },
+    { name = "pywinpty", marker = "os_name == 'nt'" },
     { name = "pyzmq" },
     { name = "send2trash" },
     { name = "terminado" },
@@ -1803,7 +1803,7 @@ name = "jupyter-server-terminals"
 version = "0.5.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pywinpty", marker = "os_name == 'nt' and sys_platform != 'linux'" },
+    { name = "pywinpty", marker = "os_name == 'nt'" },
     { name = "terminado" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f4/a7/bcd0a9b0cbba88986fe944aaaf91bfda603e5a50bda8ed15123f381a3b2f/jupyter_server_terminals-0.5.4.tar.gz", hash = "sha256:bbda128ed41d0be9020349f9f1f2a4ab9952a73ed5f5ac9f1419794761fb87f5", size = 31770, upload-time = "2026-01-14T16:53:20.213Z" }
@@ -4315,7 +4315,7 @@ version = "0.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ptyprocess", marker = "os_name != 'nt'" },
-    { name = "pywinpty", marker = "os_name == 'nt' and sys_platform != 'linux'" },
+    { name = "pywinpty", marker = "os_name == 'nt'" },
     { name = "tornado" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8a/11/965c6fd8e5cc254f1fe142d547387da17a8ebfd75a3455f637c663fb38a0/terminado-0.18.1.tar.gz", hash = "sha256:de09f2c4b85de4765f7714688fff57d3e75bad1f909b589fde880460c753fd2e", size = 32701, upload-time = "2024-03-12T14:34:39.026Z" }

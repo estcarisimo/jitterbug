@@ -70,7 +70,7 @@ Or a tag: `...jitterbug.git@v2.7.0`.
 
 ## Notes on the `bcp` extra
 
-- It installs `bayesian-changepoint` (>= 1.2) from PyPI, imported as
+- It installs `bayesian-changepoint` (>= 1.3.0) from PyPI, imported as
   `bayesian_changepoint_detection`. The older PyPI projects `bayescd` and
   `bayesian-changepoint-detection` are unmaintained releases of the same library that
   Jitterbug does not work with. On Linux, uv resolves `torch` from the CPU-only index

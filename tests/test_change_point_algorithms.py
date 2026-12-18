@@ -200,7 +200,7 @@ class TestBayesianChangePointDetector:
         try:
             detector = BayesianChangePointDetector(config)
             assert detector.config == config
-            assert detector.offline_changepoint_detection is not None
+            assert detector.offline_changepoint_marginals is not None
         except ImportError:
             pytest.skip("Bayesian change point detection library not available")
 
@@ -282,15 +282,14 @@ class TestBayesianChangePointDetector:
             def __init__(self, device: str = "cpu"):
                 calls["likelihood_device"] = device
 
-        # Signature of bayesian-changepoint 1.2, where `truncate` is deprecated.
-        def offline_changepoint_detection(data, prior, likelihood, truncate=-np.inf, device=None):
+        # Signature of bayesian-changepoint 1.3.
+        def offline_changepoint_marginals(data, prior, likelihood, device=None):
             calls["detection_device"] = device
-            calls["truncate"] = truncate
             calls["likelihood"] = likelihood
             calls["data"] = np.array(data)
-            log_pcp = np.full((2, len(data)), -np.inf)
-            log_pcp[0, 5] = 0.0  # probability 1 of a change point at index 5
-            return None, None, log_pcp
+            log_marginals = np.full(len(data) - 1, -np.inf)
+            log_marginals[5] = 0.0  # probability 1 of a change point at index 5
+            return log_marginals
 
         class Priors:
             @staticmethod
@@ -299,7 +298,7 @@ class TestBayesianChangePointDetector:
 
         pkg = "bayesian_changepoint_detection"
         submodules = {
-            "bayesian_models": {"offline_changepoint_detection": offline_changepoint_detection},
+            "bayesian_models": {"offline_changepoint_marginals": offline_changepoint_marginals},
             "offline_likelihoods": {"StudentT": StudentT},
             "priors": {"const_prior": Priors.const_prior},
         }
@@ -319,7 +318,6 @@ class TestBayesianChangePointDetector:
         assert calls["likelihood_device"] == device
         assert calls["detection_device"] == device
         assert isinstance(calls["likelihood"], StudentT)
-        assert calls["truncate"] == -np.inf  # exact sum, no deprecated truncation
 
         # The detector receives the standardized series by default, the raw one on request.
         raw = three_segment_min_rtt.to_arrays()[1]
@@ -330,6 +328,23 @@ class TestBayesianChangePointDetector:
         )
         BayesianChangePointDetector(config).detect(three_segment_min_rtt)
         np.testing.assert_array_equal(calls["data"], raw)
+
+    def test_bcp_with_a_library_older_than_1_3_says_so(self, monkeypatch: pytest.MonkeyPatch):
+        """Without `offline_changepoint_marginals` the error names the version to install."""
+        pkg = "bayesian_changepoint_detection"
+        package = types.ModuleType(pkg)
+        monkeypatch.setitem(sys.modules, pkg, package)
+        for name in ("bayesian_models", "offline_likelihoods", "priors"):
+            module = types.ModuleType(f"{pkg}.{name}")
+            setattr(package, name, module)
+            monkeypatch.setitem(sys.modules, f"{pkg}.{name}", module)
+        package.bayesian_models.offline_changepoint_detection = lambda *a, **k: None
+
+        config = ChangePointDetectionConfig(algorithm="bcp")
+        with pytest.raises(ImportError, match=r"bayesian-changepoint >= 1\.3\.0"):
+            BayesianChangePointDetector(config)
+        with pytest.raises(ImportError, match=r"bayesian-changepoint >= 1\.3\.0"):
+            ChangePointDetector(config)
 
     def test_bcp_device_rejects_unknown_values(self):
         with pytest.raises(ValidationError):

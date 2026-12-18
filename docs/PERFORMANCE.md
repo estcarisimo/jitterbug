@@ -54,7 +54,11 @@ lists the work behind the BCP numbers.
   raw input: the detector's run time depends on the data, and with the standardized input
   its stage takes about 2.4 times the CPU time on 15-day windows of the
   `estcarisimo/jitterbug-tslp-rtt` dataset (same memory); see
-  [Algorithm selection](ALGORITHM_SELECTION_GUIDE.md).
+  [Algorithm selection](ALGORITHM_SELECTION_GUIDE.md). Releases after 2.7.0 call
+  `offline_changepoint_marginals` of `bayesian-changepoint` 1.3.0 instead: the same change
+  points, with a change point stage of about 0.45 s on this dataset for either input (on
+  the laptop of [Evaluation](EVALUATION.md#cost-of-the-bayesian-detector), where 2.7.0
+  takes 5.5 s with the standardized input and 3.4 s with the raw one).
 
 ## Results
 
@@ -181,6 +185,7 @@ changes in the library that did it:
 | [#100](https://github.com/hildensia/bayesian_changepoint_detection/pull/100) | Inputs keep float64 precision instead of being cast to float32. | Minimum RTTs reach the detector unrounded. |
 | [#103](https://github.com/hildensia/bayesian_changepoint_detection/pull/103) | CPU by default, accelerators opt-in (the offline detector cannot use Apple's MPS, which lacks float64). | The default Jitterbug 2.0 relied on, now CPU; Jitterbug also passes `bcp_device: cpu` since 2.1. |
 | [#106](https://github.com/hildensia/bayesian_changepoint_detection/pull/106) | Changepoint table built in O(J T²) instead of O(T³), with an early stop; up to 19× faster. | Part of the 0.8 s change point stage. |
+| [#122](https://github.com/hildensia/bayesian_changepoint_detection/pull/122) (1.3.0, December 2026) | `offline_changepoint_marginals`: the probability of a changepoint at each index from one backward and one forward pass, in O(T²) time whatever the data, without the `[T, T]` tables. | What Jitterbug calls after 2.7.0: the same change points, about ten times faster at 1,440 intervals, and series of more than 10,000 intervals fit in memory. |
 | [#105](https://github.com/hildensia/bayesian_changepoint_detection/pull/105), [#107](https://github.com/hildensia/bayesian_changepoint_detection/pull/107) | Timings across BCP releases, and detection quality on the Turing Change Point Dataset. | The library-side counterpart of this page. |
 
 The library's own benchmark

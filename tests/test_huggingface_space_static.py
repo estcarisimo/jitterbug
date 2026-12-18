@@ -500,13 +500,13 @@ def test_unexpected_errors_name_only_their_type(monkeypatch: pytest.MonkeyPatch)
 def test_version_names_the_libraries() -> None:
     versions = json.loads(worker_api.version())
     assert set(versions) == {"jitterbug", "ruptures", "bcp", "python"}
-    expected = "bayesian-changepoint 1.2.2" if HAS_REAL_BCP else "NumPy port of"
+    expected = "bayesian-changepoint 1.3.0" if HAS_REAL_BCP else "NumPy port of"
     assert versions["bcp"].startswith(expected)
 
 
 def test_version_names_the_port_in_the_browser(monkeypatch: pytest.MonkeyPatch) -> None:
     install_port(monkeypatch)
-    assert worker_api.bcp_implementation() == "NumPy port of bayesian-changepoint==1.2.2"
+    assert worker_api.bcp_implementation() == "NumPy port of bayesian-changepoint==1.3.0"
 
 
 # --- the NumPy port of bayesian-changepoint ----------------------------------------------
@@ -558,13 +558,11 @@ def standardized(values: np.ndarray) -> np.ndarray:
 
 
 @real_bcp
-@pytest.mark.parametrize("name", [*synthetic_series(), "paper", "paper standardized"])
+@pytest.mark.parametrize(
+    "name", ["steps", "noise", "offset", "short", "paper", "paper standardized"]
+)
 def test_port_equals_the_real_package(name: str) -> None:
-    if name.startswith("paper"):
-        values = paper_minimum_rtt()
-        values = standardized(values) if name.endswith("standardized") else values
-    else:
-        values = synthetic_series()[name]
+    values = series_by_name(name)
     # Both compute a segment's moments from prefix sums. On the standardized series two of the
     # million segment likelihoods (segments of one and two points) differ by 5e-11 in rounding.
     tolerance = 1e-9 if name.endswith("standardized") else 1e-11
@@ -575,6 +573,74 @@ def test_port_equals_the_real_package(name: str) -> None:
         np.testing.assert_allclose(port[finite], real[finite], rtol=tolerance, atol=tolerance)
     probabilities = [np.exp(offline(p, values)[2]).sum(0) for p in (BCP_PACKAGE, "bcp_numpy")]
     np.testing.assert_allclose(probabilities[1], probabilities[0], rtol=0, atol=1e-11)
+
+
+def marginals(package: str, values: np.ndarray) -> np.ndarray:
+    """The log marginals of one package, called exactly as Jitterbug's detector calls it."""
+    models = importlib.import_module(f"{package}.bayesian_models")
+    likelihoods = importlib.import_module(f"{package}.offline_likelihoods")
+    priors = importlib.import_module(f"{package}.priors")
+    n = len(values)
+    result = models.offline_changepoint_marginals(
+        values,
+        lambda x: float(priors.const_prior(x, p=1 / (n + 1))),
+        likelihoods.StudentT(device="cpu"),
+        device="cpu",
+    )
+    return np.asarray(result.detach().cpu().numpy() if hasattr(result, "detach") else result)
+
+
+def series_by_name(name: str) -> np.ndarray:
+    if name.startswith("paper"):
+        values = paper_minimum_rtt()
+        return standardized(values) if name.endswith("standardized") else values
+    return synthetic_series()[name]
+
+
+SERIES = [*synthetic_series(), "paper", "paper standardized"]
+
+
+@pytest.mark.parametrize("name", SERIES)
+def test_port_marginals_are_the_column_sums_of_its_table(name: str) -> None:
+    """`exp(marginals) == exp(Pcp).sum(0)`: what Jitterbug read before, without the table."""
+    values = series_by_name(name)
+    port = marginals("bcp_numpy", values)
+    assert port.shape == (len(values) - 1,) and port.dtype == np.float64
+    table = np.exp(offline("bcp_numpy", values)[2]).sum(0)
+    np.testing.assert_allclose(np.exp(port), table, rtol=0, atol=1e-9)
+    # The same indices pass Jitterbug's default threshold, and none is near it.
+    np.testing.assert_array_equal(np.exp(port) > 0.25, table > 0.25)
+    assert np.abs(table - 0.25).min() > 1e-6
+
+
+@real_bcp
+@pytest.mark.parametrize("name", SERIES)
+def test_port_marginals_equal_the_real_package(name: str) -> None:
+    values = series_by_name(name)
+    real, port = marginals(BCP_PACKAGE, values), marginals("bcp_numpy", values)
+    assert real.shape == port.shape and real.dtype == port.dtype
+    np.testing.assert_allclose(np.exp(port), np.exp(real), rtol=0, atol=1e-9)
+    # In log space too, wherever the probability is not negligible.
+    visible = real > -30
+    np.testing.assert_allclose(port[visible], real[visible], rtol=0, atol=1e-8)
+    table = np.exp(offline(BCP_PACKAGE, values)[2]).sum(0)
+    np.testing.assert_allclose(np.exp(port), table, rtol=0, atol=1e-9)
+
+
+def test_port_marginals_of_edge_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    models = importlib.import_module("bcp_numpy.bayesian_models")
+    likelihoods = importlib.import_module("bcp_numpy.offline_likelihoods")
+
+    def log_marginals(values: np.ndarray) -> np.ndarray:
+        prior = np.log(1 / (len(values) + 1))
+        return models.offline_changepoint_marginals(values, lambda _: prior, likelihoods.StudentT())
+
+    assert log_marginals(np.array([3.0])).shape == (0,)
+    # Past the budget the forward pass evaluates the likelihoods again: the same numbers.
+    values = synthetic_series()["steps"]
+    kept = log_marginals(values)
+    monkeypatch.setattr(models, "_MARGINALS_CACHE_BYTES", 0)
+    np.testing.assert_array_equal(log_marginals(values), kept)
 
 
 @real_bcp
@@ -594,6 +660,14 @@ def test_port_rejects_what_the_original_rejects() -> None:
         )
     with pytest.raises(ValueError, match="total mass"):
         models.offline_changepoint_detection(
+            np.arange(10.0), lambda _: np.log(0.5), likelihoods.StudentT()
+        )
+    with pytest.raises(ValueError, match="NaN"):
+        models.offline_changepoint_marginals(
+            np.array([1.0, np.nan]), lambda _: -1.0, likelihoods.StudentT()
+        )
+    with pytest.raises(ValueError, match="total mass"):
+        models.offline_changepoint_marginals(
             np.arange(10.0), lambda _: np.log(0.5), likelihoods.StudentT()
         )
 
@@ -668,7 +742,7 @@ def test_pyodide_results_equal_native_results(tmp_path: Path) -> None:
     )
     results = json.loads(output.read_text())
     assert results["version"]["ruptures"] == "1.1.10"
-    assert results["version"]["bcp"] == "NumPy port of bayesian-changepoint==1.2.2"
+    assert results["version"]["bcp"] == "NumPy port of bayesian-changepoint==1.3.0"
     cli = shutil.which("jitterbug")
     for key, outcome in results["uploads"].items():
         detector = key.split()[0]

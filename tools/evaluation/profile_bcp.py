@@ -7,8 +7,11 @@ Back ends, all through ``ChangePointDetector.detect`` (what ``jitterbug analyze`
 - ``torch``: the ``bayesian-changepoint`` library on CPU (the ``bcp`` extra);
 - ``numpy``: ``huggingface/space-static/bcp_numpy``, the NumPy port the in-browser demo
   uses, under CPython;
-- ``pyodide``: the same port inside Pyodide under Node (the demo's real environment);
-  needs ``npm install --prefix tests/space_static`` and the network;
+- ``pyodide``: the same port inside Pyodide under Node (the demo's real environment, with
+  the released Jitterbug that ``worker.js`` pins); needs
+  ``npm install --prefix tests/space_static`` and the network;
+- ``pyodide-src``: the same, with this checkout's ``jitterbug`` in place of the released one
+  (what the demo runs once it pins a release made from this checkout);
 - ``ruptures``: the default detector, for reference.
 
 Every measurement runs in a fresh process, so its peak memory is its own.
@@ -35,7 +38,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-import numpy as np
 import typer
 from eval_workload import WORKLOADS, series
 
@@ -43,10 +45,18 @@ ROOT = Path(__file__).resolve().parents[2]
 SPACE = ROOT / "huggingface" / "space-static"
 NODE_MODULES = ROOT / "tests" / "space_static" / "node_modules"
 BCP_PACKAGE = "bayesian_changepoint_detection"
-BACKENDS = ("torch", "numpy", "pyodide", "ruptures")
+BACKENDS = ("torch", "numpy", "pyodide", "pyodide-src", "ruptures")
 LENGTHS = (500, 1440, 2880, 5760, 11520)
 TABLE_BYTES = 8
-"""Bytes of one cell of the detector's n x n tables (float64)."""
+"""Bytes of one cell of an n x n float64 table, the unit the memory is reported in."""
+
+TABLES = {"torch": 0.6, "numpy": 0.6, "pyodide": 6.0, "pyodide-src": 0.6, "ruptures": 3.0}
+"""
+Peak of each back end in n x n float64 tables, to skip a measurement that would not fit:
+about a half for ``offline_changepoint_marginals`` (less above 8,192 bins), about six for the
+table of ``offline_changepoint_detection`` that the released Jitterbug of ``pyodide`` still
+builds, about three for ruptures (rbf kernel).
+"""
 
 app = typer.Typer(add_completion=False, pretty_exceptions_enable=False, no_args_is_help=True)
 
@@ -95,8 +105,7 @@ def measure_here(backend: str, length: int, workload: str, profile: bool) -> dic
         the process),
         ``baseline_mb`` (resident peak before the call: interpreter, libraries, the series),
         ``allocated_mb`` (growth of the address space during the call, Linux only),
-        ``change_points``, ``rows`` (rows of the changepoint table that were computed; the
-        Bayesian back ends only) and, with ``profile``, ``functions`` (the five functions
+        ``change_points`` and, with ``profile``, ``functions`` (the five functions
         with the most own time).
     """
     if backend == "numpy":
@@ -122,16 +131,6 @@ def measure_here(backend: str, length: int, workload: str, profile: bool) -> dic
     )
     algorithm = "ruptures" if backend == "ruptures" else "bcp"
     detector = ChangePointDetector(ChangePointDetectionConfig(algorithm=algorithm))
-    tables: list[Any] = []
-    if algorithm == "bcp":
-        original = detector.algorithm.offline_changepoint_detection  # type: ignore[attr-defined]
-
-        def recording(*arguments: Any, **keywords: Any) -> Any:
-            result = original(*arguments, **keywords)
-            tables.append(result[2])
-            return result
-
-        detector.algorithm.offline_changepoint_detection = recording  # type: ignore[attr-defined]
     baseline = _peak_mb()
     virtual = _virtual_mb("VmSize")
     profiler = cProfile.Profile() if profile else None
@@ -152,12 +151,7 @@ def measure_here(backend: str, length: int, workload: str, profile: bool) -> dic
         "baseline_mb": baseline,
         "allocated_mb": None if virtual is None else (_virtual_mb("VmPeak") or 0.0) - virtual,
         "change_points": len(points),
-        "rows": None,
     }
-    if tables:
-        table = tables[0]
-        table = table.numpy() if hasattr(table, "numpy") else table
-        record["rows"] = int(np.isfinite(table).any(axis=1).sum())
     if profiler is not None:
         stats = pstats.Stats(profiler)
         entries = sorted(stats.stats.items(), key=lambda item: item[1][2], reverse=True)[:5]  # type: ignore[attr-defined]
@@ -177,7 +171,7 @@ def _measure_in_child(
     backend: str, length: int, workload: str, profile: bool, timeout: float
 ) -> dict[str, Any]:
     """Run one measurement in a fresh process (Python, or Node for ``pyodide``)."""
-    if backend == "pyodide":
+    if backend in ("pyodide", "pyodide-src"):
         node = shutil.which("node")
         if node is None or not (NODE_MODULES / "pyodide").is_dir():
             return {"skipped": "needs Node and `npm install --prefix tests/space_static`"}
@@ -189,6 +183,8 @@ def _measure_in_child(
             str(length),
             workload,
         ]
+        if backend == "pyodide-src":
+            command.append(str(ROOT / "src"))
     else:
         command = [sys.executable, __file__, "measure", backend, str(length), workload]
         if profile:
@@ -208,23 +204,22 @@ def render(records: list[dict[str, Any]]) -> str:
     """Return the measurements as a Markdown table."""
     lines = [
         "| back end | workload | bins | seconds | CPU seconds | peak memory (MB) "
-        "| allocated by the call (MB) | in n x n float64 tables | change points | table rows |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| allocated by the call (MB) | in n x n float64 tables | change points |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for record in records:
         head = f"| {record['backend']} | {record['workload']} | {record['length']:,} "
         if "seconds" not in record:
-            lines.append(head + f"| {record.get('failed') or record.get('skipped')} | | | | | | |")
+            lines.append(head + f"| {record.get('failed') or record.get('skipped')} | | | | | |")
             continue
         allocated = record.get("allocated_mb")
         if allocated is None:
             allocated = record["peak_mb"] - record["baseline_mb"]
         tables = allocated * 1024 * 1024 / (TABLE_BYTES * record["length"] ** 2)
-        rows = "-" if record["rows"] is None else str(record["rows"])
         lines.append(
             head + f"| {record['seconds']:.2f} | {record['cpu_seconds']:.2f} "
             f"| {record['peak_mb']:.0f} | {allocated:.0f} "
-            f"| {tables:.1f} | {record['change_points']} | {rows} |"
+            f"| {tables:.2f} | {record['change_points']} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -270,9 +265,7 @@ def run(
     for name in backends:
         for kind in workload or list(WORKLOADS):
             for length in lengths or list(LENGTHS):
-                # Measured peaks: about six n x n float64 tables for the Bayesian back ends,
-                # about three for ruptures (rbf kernel).
-                needed = predicted_table_gb(length, 3 if name == "ruptures" else 6)
+                needed = predicted_table_gb(length, TABLES[name])
                 if needed > max_gb:
                     record: dict[str, Any] = {
                         "skipped": f"skipped: about {needed:.1f} GB, over --max-gb {max_gb:g}"

@@ -313,7 +313,7 @@ class BayesianChangePointDetector(BaseChangePointDetector):
             import bayesian_changepoint_detection.offline_likelihoods as ol
             import bayesian_changepoint_detection.priors as pr
 
-            self.offline_changepoint_detection = bm.offline_changepoint_detection
+            self.offline_changepoint_marginals = bm.offline_changepoint_marginals
             self.offline_likelihoods = ol
             self.priors = pr
 
@@ -322,6 +322,12 @@ class BayesianChangePointDetector(BaseChangePointDetector):
                 "bayesian_changepoint_detection package is required for BCP detection. "
                 "Install the bcp extra: pip install 'jitterbug-inference[bcp]' "
                 "(or pip install bayesian-changepoint)."
+            ) from e
+        except AttributeError as e:
+            raise ImportError(
+                "BCP detection needs bayesian-changepoint >= 1.3.0 "
+                "(offline_changepoint_marginals). Upgrade it: "
+                "pip install -U 'jitterbug-inference[bcp]'."
             ) from e
 
     def detect(self, dataset: MinimumRTTDataset) -> list[ChangePoint]:
@@ -359,17 +365,17 @@ class BayesianChangePointDetector(BaseChangePointDetector):
                 center, scale = robust_location_scale(rtt_values)
                 signal = (rtt_values - center) / scale
                 logger.debug("BCP input standardized: center=%.6g, scale=%.6g", center, scale)
-            _Q, _P, Pcp = self.offline_changepoint_detection(
+            # Log probability that a segment ends at each index: the column sums of the
+            # table `Pcp` of `offline_changepoint_detection`, without building the table.
+            log_marginals = self.offline_changepoint_marginals(
                 signal,
                 prior_function,
                 self.offline_likelihoods.StudentT(device=device),
                 device=device,
             )
-
-            # Calculate change point probabilities (Pcp is log-scale, one row per run length)
-            if hasattr(Pcp, "detach"):
-                Pcp = Pcp.detach().cpu().numpy()
-            change_point_probs = np.exp(Pcp).sum(0)
+            if hasattr(log_marginals, "detach"):
+                log_marginals = log_marginals.detach().cpu().numpy()
+            change_point_probs = np.exp(log_marginals)
 
             # Find significant change points
             significant_indices = np.where(change_point_probs > self.config.threshold)[0]
