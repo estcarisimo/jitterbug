@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Evaluation harness and profiling for change point detection and congestion inference
+  (`tools/evaluation/`, not part of the package; no change in behavior).
+  `evaluate.py run` measures every named configuration of `configs.yaml` on the Hugging
+  Face dataset with the same code: detection probability of changes planted in quiet real
+  stretches at their real level, change points on `no_congestion` days, day-level
+  agreement with the TSLP labels at the change point stage and at the final congestion
+  inference, and how much is detected at all; it writes JSON and a Markdown table, runs
+  against another checkout with `--jitterbug-src`, has a `--quick` mode (new `evaluation`
+  CI job) and `evaluate.py report` puts several runs side by side. `profile_bcp.py`
+  measures runtime and peak memory of the Bayesian detector against the series length,
+  with the PyTorch library, with the in-browser demo's NumPy port and inside Pyodide, and
+  of `ruptures`. `docs/EVALUATION.md` has the method, its limits, the baseline of this
+  release and the profile.
 - Database sources: ClickHouse (`clickhouse` extra, SQL), InfluxDB 2 (`influx`
   extra, Flux), InfluxDB 3 (new `influxdb3` extra, SQL or InfluxQL) and DuckDB (new
   `duckdb` extra, SQL over Parquet/CSV globs, attached SQLite/PostgreSQL databases and

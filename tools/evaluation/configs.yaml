@@ -1,0 +1,22 @@
+# Named configurations of the evaluation harness (tools/evaluation/evaluate.py).
+#
+# Each entry is a partial Jitterbug configuration: the same keys as a `jitterbug config`
+# file, with the package defaults for everything left out. Add an entry to evaluate another
+# setting of `change_point_detection`, `jitter_analysis`, `latency_jump`, ...; point
+# `--configs` at your own file to leave this one alone.
+
+# The Bayesian detector as released, with each jitter method.
+bcp:
+  change_point_detection: {algorithm: bcp}
+  jitter_analysis: {method: jitter_dispersion}
+bcp-ks:
+  change_point_detection: {algorithm: bcp}
+  jitter_analysis: {method: ks_test}
+
+# The default detector as released, with each jitter method.
+ruptures:
+  change_point_detection: {algorithm: ruptures}
+  jitter_analysis: {method: jitter_dispersion}
+ruptures-ks:
+  change_point_detection: {algorithm: ruptures}
+  jitter_analysis: {method: ks_test}

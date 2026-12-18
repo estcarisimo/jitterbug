@@ -1,0 +1,337 @@
+# Evaluation
+
+How well do Jitterbug's change point detection and congestion inference do on real data,
+and what does the Bayesian detector cost as series grow? `tools/evaluation/` holds a
+harness that measures both, the same way for every configuration, so a change to a detector
+can be shown as a before and an after. It is tooling for the repository, not part of the
+installed package.
+
+The data is the Hugging Face dataset
+[`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt):
+115 series of raw RTT samples with one label per series and UTC day.
+
+!!! warning "The labels are not ground truth"
+    The labels are the output of another inference method (TSLP, Dhamdhere et al., SIGCOMM
+    2018), one per day. They say whether that method called the day congested and how many
+    15-minute intervals it found elevated, not where the changes are. Nothing here measures
+    whether a change point is *correct*; the measures compare configurations with each
+    other on the same days. [What each measure can show](#what-each-measure-can-and-cannot-show)
+    has the details.
+
+## Running it
+
+```bash
+uv sync --extra bcp --extra parquet
+uv run python tools/evaluation/evaluate.py run             # everything
+uv run python tools/evaluation/evaluate.py run --quick     # four series, about two minutes
+```
+
+The dataset is not in Git. The first run downloads it into `huggingface/dataset/data/`
+with `huggingface/dataset/download.py`, at the revision pinned in
+`huggingface/dataset/manifest.json`; every run checks the files against the digests of the
+manifest. `--data FOLDER` reads another copy.
+
+A run writes `evaluation-results/<label>.json` (every number, the per-day records, the
+change points and congested periods of every window, the planted trials, the
+configuration, the Jitterbug version and commit, the library versions) and
+`evaluation-results/<label>.md` (the tables below). The label defaults to the commit.
+
+### Configurations
+
+`tools/evaluation/configs.yaml` names the configurations. Each one is a partial Jitterbug
+configuration, with the package defaults for everything left out:
+
+```yaml
+bcp:
+  change_point_detection: {algorithm: bcp}
+  jitter_analysis: {method: jitter_dispersion}
+ruptures-ks:
+  change_point_detection: {algorithm: ruptures}
+  jitter_analysis: {method: ks_test}
+```
+
+Add an entry, or pass your own file with `--configs`, to evaluate another threshold,
+penalty, jitter method or any new option of `ChangePointDetectionConfig` or
+`JitterAnalysisConfig`. `--only NAME` (repeatable) runs some of them.
+
+### Another checkout, and before/after tables
+
+The harness uses the public API only (`JitterbugConfig`, `JitterbugAnalyzer`,
+`ChangePointDetector`, `DataLoader`), so the copy in one checkout can evaluate the code of
+another:
+
+```bash
+git worktree add /tmp/jb-main main
+uv run python tools/evaluation/evaluate.py run --jitterbug-src /tmp/jb-main/src --label before
+uv run python tools/evaluation/evaluate.py run --label after
+uv run python tools/evaluation/evaluate.py report \
+    evaluation-results/before.json evaluation-results/after.json
+```
+
+`--jitterbug-src` puts that `src` folder first on the import path; the dependencies are
+those of the environment the harness runs in. `report` prints the tables of several runs
+with one row per run and configuration. Options that exist only in the newer checkout go in
+a configuration that only the newer run uses (`--only`).
+
+## The measures
+
+Every measure is computed by `tools/evaluation/eval_scoring.py`, which knows nothing about
+detectors: it gets change point epochs, congested periods and labels.
+
+### Analysis windows
+
+109 of the 115 series span at most 15 days (about 1,440 fifteen-minute bins). Six are longer, up
+to 284 days (23,770 bins). The Bayesian detector needs time and memory quadratic in the
+number of bins ([Cost of the Bayesian detector](#cost-of-the-bayesian-detector)), so the
+harness cuts **every series into consecutive windows of 15 days** from its first sample
+(`--window-days`) and runs each configuration on each window independently; windows with
+fewer than 192 bins (two days), which are the tails of long series, are dropped
+(`--min-window-bins`). That gives 157 windows of 194 to 1,441 bins. Both detectors get the
+same windows, so the comparison is fair, but for the six long series the result is not what
+`jitterbug analyze` would give on the whole file: a detector's view of the series (the
+prior of `bcp`, the penalty of `ruptures`) is that of 15 days, and a period cannot cross a
+window boundary.
+
+A window whose analysis raises an exception counts as reporting nothing and is listed in
+the results (`failed windows`), so a crash cannot pass for a quiet series.
+
+### (a) Planted changes: can a change of known size be detected?
+
+Real series have no annotated changes, so the harness plants its own. A *host* is three
+consecutive `no_congestion` days of one series with at least 95% of their bins: 288 bins of
+real minimum RTT, at its real level and with its real noise. Hosts do not overlap; the
+first of every series is taken, then the second, up to 40 (`--max-hosts`, at most
+`--hosts-per-series` 2 from one series).
+
+In each host one change is planted per run, by adding a constant to some of its values and
+nothing else, so **the baseline level is preserved**:
+
+- a *step* (every value from a position in the middle third on) or a *boxcar* (4 or 16
+  bins, one or four hours, at least 6 hours from both ends);
+- of height 2, 3, 5, 8, 12 or 20 times the host's noise scale σ (1.4826 times the median
+  absolute deviation of its 288 values), or 1, 2, 5, 10, 15 or 20 ms;
+- twice per height and shape, at positions drawn from a seeded generator that depends only
+  on the host, so every configuration sees the same series.
+
+Only the change point stage runs (`ChangePointDetector.detect`, with the package's own
+filter). A rise is *detected* when a change point lies within 2 bins of it
+(`--tolerance-bins`). Runs where the unchanged host already had a change point there are
+left out. The tables give the share of detected rises per height; the JSON also has the
+share of boxcars with both edges detected, and each trial with its host's level and σ.
+
+Two configurations that share their change point settings (one detector with each jitter
+method) share these runs and have the same numbers.
+
+### (b) Change points on quiet days
+
+Change points per `no_congestion` day (*CP / quiet day*), and the share of those days with
+at least one (*CP quiet flagged*). The planted table also gives the change points per day on the
+unchanged hosts.
+
+### (c) Day-level agreement with the labels
+
+The scores compare Jitterbug's days with TSLP's on the `congestion` and `no_congestion`
+days; `error` and
+`insufficient_samples` days are excluded; `uncorrelated` and `near_side_congestion` days,
+which have a real latency elevation that TSLP does not attribute to the link, are reported
+apart as the share of flagged days. A day is flagged, at each of two stages:
+
+- **final inference** (the primary measure): at least one of the day's minimum-RTT bins is
+  inside a period that the whole pipeline inferred as congested;
+- **change points**: at least one change point that day.
+
+Every score is agreement with TSLP, not accuracy. The tables keep the usual names with
+these meanings: *P* (precision) is the share of the flagged days that TSLP labels
+`congestion`; *R* (recall) is the share of the TSLP `congestion` days that are flagged; *F1*
+is their harmonic mean; *quiet flagged* is the share of the TSLP `no_congestion` days that
+are flagged (`false_positive_rate` in the JSON file). A day on which the two methods
+disagree is a disagreement, not an error of either. *Final R weighted by intervals* weights
+each `congestion` day by its `congested_intervals`.
+
+### (d) How much is detected at all
+
+Change points per series-day (every day with data, labeled or not) and the number of
+series without a single change point; the JSON lists them, and those among them that have
+`congestion` days.
+
+## What each measure can and cannot show
+
+- **Planted changes** are the only measure with a known answer. They show whether a level
+  change of a given size, on a real baseline with real noise, produces a change point, and
+  how that depends on the size in ms and in noise units. They cannot show how a detector
+  does on real congestion, whose shape is not a clean step, and the hosts are quiet by
+  construction: in a series that also holds large events, a detector that scales its input
+  by the spread of the whole series sees a planted change as smaller than it is here.
+  Forty hosts of three days give at most 80 trials per cell (a trial is dropped for a
+  configuration that already reports a change point there without the planted change), so
+  differences of a few points are noise.
+- **Change points on quiet days** are an upper bound on spurious detections, not a count
+  of them:
+  a `no_congestion` day can hold a real level shift (a route change, an isolated step) that
+  TSLP rightly does not call congestion.
+- **Day-level agreement** compares two inference methods. A `congestion` day without any
+  change point is a strong sign that something was missed when the label reports many
+  elevated intervals; a flagged `no_congestion` day is a disagreement with TSLP, not
+  necessarily an error. P mostly reflects the base rate (two thirds of the scored days are
+  `congestion`); R and *quiet flagged* are the informative columns. The day is a coarse unit: one
+  bin inside a congested period flags the whole day, and nothing checks that the period
+  is at the right time of the day.
+- **The final inference depends on more than the detector.** Jitterbug classifies the
+  periods *between* change points, starting with the second one (the first has no previous
+  period to compare with), and nothing before the first or after the last change point. A
+  window with a single congestion episode therefore yields no congested period however
+  well its two edges are detected, and a detector that reports more change points gives the
+  inference more periods to classify. The two R columns are not nested: a day inside a long
+  congested period is flagged at the final stage without holding a change point.
+- **Detections per series-day** describe behavior, not quality.
+- Quick mode (`--quick`: two series with `congestion` days, two with a quiet stretch, a
+  small planted grid) checks that the harness runs; its numbers are too few to compare
+  anything.
+
+## Baseline
+
+Measured on `main` at `e6db218` (Jitterbug 2.6.0, `bayesian-changepoint` 1.2.2, `ruptures`
+1.1.10, Python 3.12), dataset `v1.0.0`: 115 series in 157 windows, 919 `congestion` and 472
+`no_congestion` days scored (four `congestion` days fall outside the windows). These
+are measurements of one commit; regenerate them with the command of
+[Running it](#running-it) instead of editing them.
+
+```bash
+uv run python tools/evaluation/evaluate.py run --label main
+```
+
+### Agreement with the labels
+
+| configuration | final P | final R | final F1 | final quiet flagged | CP R | CP quiet flagged | CP / series-day | CP / quiet day | series with 0 CP |
+|---|---|---|---|---|---|---|---|---|---|
+| bcp | 0.943 | 0.595 | 0.730 | 0.070 | 0.689 | 0.087 | 0.97 | 0.18 | 8 of 115 |
+| bcp-ks | 0.973 | 0.465 | 0.629 | 0.025 | 0.689 | 0.087 | 0.97 | 0.18 | 8 of 115 |
+| ruptures | 0.914 | 0.610 | 0.732 | 0.112 | 0.679 | 0.280 | 0.86 | 0.42 | 4 of 115 |
+| ruptures-ks | 0.945 | 0.428 | 0.589 | 0.049 | 0.679 | 0.280 | 0.86 | 0.42 | 4 of 115 |
+
+| configuration | uncorrelated: final | uncorrelated: CP | near side: final | near side: CP | final R weighted by intervals |
+|---|---|---|---|---|---|
+| bcp | 0.419 | 0.575 | 0.193 | 0.404 | 0.649 |
+| bcp-ks | 0.165 | 0.575 | 0.105 | 0.404 | 0.522 |
+| ruptures | 0.312 | 0.382 | 0.439 | 0.772 | 0.747 |
+| ruptures-ks | 0.207 | 0.382 | 0.211 | 0.772 | 0.502 |
+
+- With the default jitter method the two detectors end at the same F1 (0.730 and 0.732)
+  by different routes: `ruptures` reports a change point on 28% of the quiet days and `bcp`
+  on 9%, and the final inference flags 11.2% and 7.0% of them.
+- Every configuration's final inference leaves at least four TSLP `congestion` days in ten
+  unflagged, and for both detectors three in ten hold no change point at all.
+- `bcp` reports nothing in 8 series (`s003`, `s016`, `s022`, `s029`, `s035`, `s061`,
+  `s076`, `s089`), six of which have `congestion` days (all but `s016` and `s035`);
+  `ruptures` reports nothing in 4 (`s042`, `s060`, `s086`, `s093`), one of which has
+  `congestion` days (`s086`).
+- The KS test is the stricter jitter method with both detectors: it loses 13 to 18 points
+  of final R and flags half as many quiet days or fewer.
+
+### Planted changes
+
+40 hosts, median level 54.8 ms, median noise σ 0.85 ms. Without a planted
+change `bcp` reports 0.00 change points per day on these hosts and `ruptures` 0.46. The
+jitter method does not affect this measure, so `bcp-ks` and `ruptures-ks` repeat the rows.
+Probability of a change point at the rise, within 2 bins:
+
+| shape | configuration | 2σ | 3σ | 5σ | 8σ | 12σ | 20σ |
+|---|---|---|---|---|---|---|---|
+| step | bcp | 0.10 | 0.19 | 0.33 | 0.55 | 0.80 | 0.97 |
+| step | ruptures | 0.85 | 0.92 | 1.00 | 1.00 | 1.00 | 1.00 |
+| boxcar, 4 bins (1 h) | bcp | 0.00 | 0.00 | 0.00 | 0.09 | 0.20 | 0.29 |
+| boxcar, 4 bins (1 h) | ruptures | 0.04 | 0.10 | 0.09 | 0.12 | 0.07 | 0.07 |
+| boxcar, 16 bins (4 h) | bcp | 0.00 | 0.00 | 0.12 | 0.17 | 0.30 | 0.55 |
+| boxcar, 16 bins (4 h) | ruptures | 0.79 | 0.97 | 1.00 | 0.99 | 0.99 | 1.00 |
+
+| shape | configuration | 1 ms | 2 ms | 5 ms | 10 ms | 15 ms | 20 ms |
+|---|---|---|---|---|---|---|---|
+| step | bcp | 0.00 | 0.07 | 0.30 | 0.94 | 1.00 | 1.00 |
+| step | ruptures | 0.58 | 0.88 | 0.99 | 1.00 | 1.00 | 1.00 |
+| boxcar, 4 bins (1 h) | bcp | 0.00 | 0.00 | 0.01 | 0.14 | 0.28 | 0.31 |
+| boxcar, 4 bins (1 h) | ruptures | 0.04 | 0.07 | 0.18 | 0.11 | 0.11 | 0.15 |
+| boxcar, 16 bins (4 h) | bcp | 0.00 | 0.00 | 0.10 | 0.29 | 0.40 | 0.78 |
+| boxcar, 16 bins (4 h) | ruptures | 0.40 | 0.81 | 0.95 | 1.00 | 0.99 | 1.00 |
+
+- `bcp` needs a step of about 12σ (10 ms on these hosts) to report it four times in five,
+  and misses most 4-hour episodes below 20σ; a 5σ change, plain to the eye, is reported
+  once in three as a step and once in eight as a 4-hour episode.
+- `ruptures` reports steps and 4-hour episodes from 2σ to 3σ up, at the price of the
+  change points it reports on the same hosts without any planted change.
+- Neither detector reports the rise of a 1-hour episode more than about one time in three,
+  whatever its height.
+
+## Cost of the Bayesian detector
+
+`tools/evaluation/profile_bcp.py` measures the detection stage alone
+(`ChangePointDetector.detect` on minimum-RTT bins), each measurement in a fresh process:
+
+```bash
+uv run python tools/evaluation/profile_bcp.py run                    # all back ends
+uv run python tools/evaluation/profile_bcp.py run --backend torch --lengths 1440 --profile
+npm install --prefix tests/space_static                              # once, for pyodide
+```
+
+The back ends are `torch` (`bayesian-changepoint`, PyTorch on CPU, one thread: what
+`algorithm: bcp` runs), `numpy` (the NumPy port of `huggingface/space-static/bcp_numpy/`
+under CPython), `pyodide` (the same port in Pyodide under Node, the environment of the
+static demo) and `ruptures`. Two synthetic workloads (`eval_workload.py`) have the same
+noise and the same 15 ms episode of 4 hours every day, at a level of 55 ms (`high-level`:
+`bcp` reports nothing) and of 1 ms (`low-level`: `bcp` reports every edge).
+
+The numbers below are from one laptop-class machine (4 cores, 7.8 GB) that was running
+other jobs, at `e6db218`. Wall time was unreliable there, so the table gives CPU seconds
+of the process; even those are inflated where the machine was swapping (the CPython rows
+at 5,760 bins). Memory is what the call adds to the process: growth of the peak address
+space natively, growth of the WebAssembly heap in Pyodide (which grows in steps, so those
+values are upper estimates). Read them as orders of magnitude and regenerate them on a
+quiet machine before comparing two commits.
+
+| bins (days at 15 min) | workload | `torch` CPU s | `numpy` CPU s | `pyodide` CPU s | `ruptures` CPU s | `torch` MB | `numpy` MB | `pyodide` MB | `ruptures` MB |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 (5) | high-level | 0.6 | 0.4 | 0.8 | 0.1 | 9 | 7 | <1 | 4 |
+| 500 (5) | low-level | 0.8 | 0.6 | 1.3 | 0.1 | 9 | 7 | <1 | 4 |
+| 1,440 (15) | high-level | 3.1 | 2.3 | 3.8 | 1.0 | 93 | 78 | 92 | 46 |
+| 1,440 (15) | low-level | 7.8 | 5.4 | 7.7 | 0.9 | 93 | 78 | 92 | 47 |
+| 2,880 (30) | high-level | 16.2 | 8.5 | 12.0 | 7.6 | 379 | 316 | 321 | 190 |
+| 2,880 (30) | low-level | 54.9 | 25.1 | 26.6 | 7.0 | 379 | 316 | 321 | 189 |
+| 3,000 (demo cap) | high-level | | | 13.0 | | | | 445 | |
+| 3,000 (demo cap) | low-level | | | 26.3 | | | | 444 | |
+| 4,000 (42) | low-level | | | 36.9 | | | | 671 | |
+| 5,760 (60) | high-level | 62.1 | 31.7 | 46.1 | 12.1 | 1,518 | 1,265 | 1,459 | 633 |
+| 5,760 (60) | low-level | 303.8 | 125.5 | 89.2 | 12.3 | 1,518 | 1,265 | 1,459 | 633 |
+| 8,000 (83) | low-level | | | 189.9 | | | | 2,656 | |
+| 11,520 (120) | both | not run | not run | not run | 54 | about 6,400 (predicted) | about 5,300 (predicted) | over the 4 GB heap | 2,531 |
+
+What the measurements show:
+
+- **Memory is quadratic and does not depend on the data**: the call adds the equivalent of
+  6.0 n × n float64 tables with PyTorch and 5.0 with the port (5 to 6.5 in Pyodide, in
+  heap steps), on top of a process of about 365 MB (PyTorch), 190 MB (port) or 210 MB
+  (Pyodide heap). `ruptures` (rbf kernel) adds 2.5 to 3 tables.
+- **Time is between quadratic and cubic and depends on the data.** The detector fills its
+  table row by row until the remaining probability mass is negligible; the number of rows
+  it needs was 61 to 71 on the series without detections at every length, and 161, 169, 193
+  and 249 at 500, 1,440, 2,880 and 5,760 bins on the series with detections. A series in
+  which `bcp` finds changes therefore costs more than one of the same length in which it
+  finds none: 1.4 to 4.9 times here, more as the series gets longer.
+- **Where the time goes**: with `--profile` at 1,440 bins, 62% to 82% of the time of the
+  PyTorch back end is in `torch.logsumexp`, called inside that loop, and 71% to 76% of the port's is in its `_row` function, the same loop. The rest is
+  the likelihood table and the copies.
+- **Largest series within a budget** (baseline plus tables, from the coefficients above):
+  about 3,800 bins in 1 GB and 6,000 in 2 GB with PyTorch; 4,700 and 7,000 with the port
+  under CPython; 4,300 and 6,400 in Pyodide. 8,000 bins ran in Pyodide under Node with a
+  2.9 GB heap; a WebAssembly heap cannot pass 4 GB, which puts the ceiling near 9,000 bins
+  (extrapolated, not run), and a browser tab may get less than Node does.
+- **What a demo user sees today with a longer series**: both demos refuse a series of more
+  than 3,000 intervals before running a detector (`check_intervals` in each demo's runner),
+  with a message that names the shortest interval length that fits, or asks for a shorter
+  series when none does. At that cap the browser needs about 0.65 GB of heap and 13 to
+  26 CPU seconds for `bcp`, so the cap keeps the tab inside a 1 GB budget. The command line has no cap: `jitterbug analyze` with
+  `bcp` on the longest series of the dataset (23,770 bins) would ask for about 27 GB.
+- `ruptures` at 11,520 bins reported 22 change points on a series with 240 planted edges,
+  against 122 for 120 edges at 5,760 bins. That was not investigated here.
+
+Not measured: 11,520 bins with either Bayesian back end (about 6.4 GB and 5.3 GB predicted,
+on a 7.8 GB machine), a real browser tab (Node only), a GPU (`bcp_device`), and wall time
+on a quiet machine.
