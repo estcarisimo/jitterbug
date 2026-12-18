@@ -180,3 +180,5 @@ huggingface/dataset/**/*.parquet
 # npm install of tests/space_static (Pyodide under Node)
 tests/space_static/node_modules/
 tests/space_static/package-lock.json
+# The static Space ships this one wheel (tools/build_ruptures_wasm_wheel.sh).
+!huggingface/space-static/wheels/
