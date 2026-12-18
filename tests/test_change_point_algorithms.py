@@ -17,12 +17,15 @@ from jitterbug.detection import (
     RupturesDetector,
     get_available_algorithms,
 )
+from jitterbug.detection.algorithms import robust_location_scale
 from jitterbug.models import (
     ChangePoint,
     ChangePointDetectionConfig,
     MinimumRTTDataset,
     RTTMeasurement,
 )
+
+from .conftest import make_measurements
 
 
 class TestDataGenerator:
@@ -284,6 +287,7 @@ class TestBayesianChangePointDetector:
             calls["detection_device"] = device
             calls["truncate"] = truncate
             calls["likelihood"] = likelihood
+            calls["data"] = np.array(data)
             log_pcp = np.full((2, len(data)), -np.inf)
             log_pcp[0, 5] = 0.0  # probability 1 of a change point at index 5
             return None, None, log_pcp
@@ -317,9 +321,150 @@ class TestBayesianChangePointDetector:
         assert isinstance(calls["likelihood"], StudentT)
         assert calls["truncate"] == -np.inf  # exact sum, no deprecated truncation
 
+        # The detector receives the standardized series by default, the raw one on request.
+        raw = three_segment_min_rtt.to_arrays()[1]
+        center, scale = robust_location_scale(raw)
+        np.testing.assert_allclose(calls["data"], (raw - center) / scale)
+        config = ChangePointDetectionConfig(
+            algorithm="bcp", bcp_device=device, bcp_standardize=False
+        )
+        BayesianChangePointDetector(config).detect(three_segment_min_rtt)
+        np.testing.assert_array_equal(calls["data"], raw)
+
     def test_bcp_device_rejects_unknown_values(self):
         with pytest.raises(ValidationError):
             ChangePointDetectionConfig(algorithm="bcp", bcp_device="gpu")
+
+
+def boxcar_series(level: float = 50.0, height_sigmas: float = 5.0, seed: int = 7) -> np.ndarray:
+    """300 points of unit Gaussian noise at `level`, raised by `height_sigmas` on [130, 170)."""
+    values = level + np.random.default_rng(seed).normal(0.0, 1.0, 300)
+    values[130:170] += height_sigmas
+    return values
+
+
+def bcp_indices(values: np.ndarray, **settings: object) -> list[int]:
+    """Indices of the change points that the `bcp` detector reports for the series."""
+    dataset = MinimumRTTDataset(measurements=make_measurements(values), interval_minutes=1)
+    config = ChangePointDetectionConfig(algorithm="bcp", **settings)
+    epochs = [m.epoch for m in dataset.measurements]
+    return [epochs.index(cp.epoch) for cp in BayesianChangePointDetector(config).detect(dataset)]
+
+
+class TestRobustLocationScale:
+    """The center and noise scale the `bcp` detector standardizes with."""
+
+    def test_scale_is_the_noise_level_not_the_spread_of_the_series(self):
+        rng = np.random.default_rng(0)
+        values = 55.0 + rng.normal(0.0, 2.0, 1440)
+        for day in range(15):  # a 15 ms episode of 8 hours every day
+            values[day * 96 + 40 : day * 96 + 72] += 15.0
+        center, scale = robust_location_scale(values)
+        assert 54.0 < center < 57.0
+        np.testing.assert_allclose(scale, 2.0, rtol=0.1)
+        assert np.std(values) > 3 * scale  # what mean/std standardization would divide by
+
+    @pytest.mark.parametrize(
+        "offset, factor", [(0.0, 1.0), (1000.0, 1.0), (0.0, 1e-3), (7.0, 60.0)]
+    )
+    def test_standardized_series_ignores_offset_and_unit(self, offset: float, factor: float):
+        values = boxcar_series()
+        center, scale = robust_location_scale(values)
+        moved_center, moved_scale = robust_location_scale((values + offset) * factor)
+        np.testing.assert_allclose(
+            ((values + offset) * factor - moved_center) / moved_scale,
+            (values - center) / scale,
+            rtol=0,
+            atol=1e-9,
+        )
+
+    def test_quantized_series_falls_back_to_the_mad_of_the_series(self):
+        # More than half of the differences are 0: their MAD is 0.
+        values = np.repeat([10.0, 10.0, 10.0, 11.0, 12.0, 11.0], 20)
+        center, scale = robust_location_scale(values)
+        assert center == 10.5
+        np.testing.assert_allclose(scale, 1.4826 * 0.5)
+
+    def test_mostly_constant_series_falls_back_to_the_standard_deviation(self):
+        values = np.full(100, 30.0)
+        values[90:] = 45.0
+        center, scale = robust_location_scale(values)
+        assert center == 30.0
+        np.testing.assert_allclose(scale, np.std(values))
+
+    @pytest.mark.parametrize(
+        "values, expected",
+        [
+            ([], (0.0, 1.0)),
+            ([42.0], (42.0, 1.0)),
+            ([42.0] * 50, (42.0, 1.0)),
+            ([1.0, np.nan, 3.0], (0.0, 1.0)),
+            ([1.0, np.inf], (0.0, 1.0)),
+        ],
+    )
+    def test_degenerate_series_are_left_unscaled(
+        self, values: list[float], expected: tuple[float, float]
+    ):
+        assert robust_location_scale(np.array(values)) == expected
+
+    def test_two_points(self):
+        center, scale = robust_location_scale(np.array([10.0, 14.0]))
+        assert center == 12.0
+        np.testing.assert_allclose(scale, 1.4826 * 2.0)
+
+
+class TestBayesianStandardization:
+    """`bcp_standardize`: detection must not depend on the baseline level or on the unit."""
+
+    @pytest.fixture(autouse=True)
+    def needs_bcp(self) -> None:
+        pytest.importorskip("bayesian_changepoint_detection")
+
+    def test_is_the_default(self):
+        assert ChangePointDetectionConfig().bcp_standardize is True
+        assert ChangePointDetectionConfig().model_dump()["bcp_standardize"] is True
+
+    def test_five_sigma_boxcar_on_a_50_ms_baseline_is_detected(self):
+        indices = bcp_indices(boxcar_series(level=50.0))
+        assert any(abs(i - 129) <= 2 for i in indices), indices
+        assert any(abs(i - 169) <= 2 for i in indices), indices
+        assert len(indices) <= 4
+
+    def test_raw_input_misses_the_same_boxcar(self):
+        """What `bcp_standardize: false` restores: the raw series of 2.6 and earlier."""
+        assert bcp_indices(boxcar_series(level=50.0), bcp_standardize=False) == []
+        # The same boxcar on a 5 ms baseline is found: raw detection depends on the level.
+        assert bcp_indices(boxcar_series(level=5.0), bcp_standardize=False) != []
+
+    @pytest.mark.parametrize("offset", [-40.0, 9.0, 200.0, 5000.0])
+    def test_adding_a_constant_keeps_the_indices(self, offset: float):
+        values = boxcar_series(level=50.0)
+        assert bcp_indices(values + offset) == bcp_indices(values) != []
+
+    @pytest.mark.parametrize("factor", [1e-3, 100.0, 1 / 60])
+    def test_changing_the_unit_keeps_the_indices(self, factor: float):
+        """Seconds for milliseconds, or any other unit: the same change points."""
+        values = boxcar_series(level=50.0)
+        assert bcp_indices(values * factor) == bcp_indices(values) != []
+
+    def test_three_segments_at_any_level(self, three_segment_min_rtt: MinimumRTTDataset):
+        values = three_segment_min_rtt.to_arrays()[1]
+        expected = bcp_indices(values)
+        assert any(abs(i - 29) <= 1 for i in expected) and any(abs(i - 59) <= 1 for i in expected)
+        assert bcp_indices(values + 300.0) == expected
+        assert bcp_indices(values / 1000.0) == expected
+
+    def test_constant_series_has_no_change_points(self):
+        assert bcp_indices(np.full(60, 55.0)) == []
+
+    def test_change_points_keep_the_epochs_of_the_data(self):
+        values = boxcar_series(level=50.0)
+        dataset = MinimumRTTDataset(measurements=make_measurements(values), interval_minutes=1)
+        config = ChangePointDetectionConfig(algorithm="bcp")
+        epochs = {m.epoch for m in dataset.measurements}
+        change_points = BayesianChangePointDetector(config).detect(dataset)
+        assert change_points and all(cp.epoch in epochs for cp in change_points)
+        np.testing.assert_array_equal(dataset.to_arrays()[1], values)  # input untouched
 
 
 class TestChangePointDetectorInterface:

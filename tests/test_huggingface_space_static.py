@@ -48,7 +48,7 @@ from jitterbug_web.settings import (  # noqa: E402
 
 from jitterbug import JitterbugAnalyzer, JitterbugConfig  # noqa: E402
 from jitterbug.io import ResultExporter  # noqa: E402
-from jitterbug.models import CongestionInferenceResult  # noqa: E402
+from jitterbug.models import ChangePointDetectionConfig, CongestionInferenceResult  # noqa: E402
 
 BCP_PACKAGE = "bayesian_changepoint_detection"
 BCP_MODULES = ("bayesian_models", "offline_likelihoods", "priors")
@@ -549,15 +549,32 @@ def offline(package: str, values: np.ndarray) -> list[np.ndarray]:
     return [np.asarray(t.detach().cpu().numpy() if hasattr(t, "detach") else t) for t in tables]
 
 
+def standardized(values: np.ndarray) -> np.ndarray:
+    """The series as Jitterbug's detector hands it over since `bcp_standardize` exists."""
+    from jitterbug.detection import algorithms
+
+    if not hasattr(algorithms, "robust_location_scale"):  # the released package, 2.6.0
+        pytest.skip("this Jitterbug has no bcp_standardize")
+    center, scale = algorithms.robust_location_scale(values)
+    return (values - center) / scale
+
+
 @real_bcp
-@pytest.mark.parametrize("name", [*synthetic_series(), "paper"])
+@pytest.mark.parametrize("name", [*synthetic_series(), "paper", "paper standardized"])
 def test_port_equals_the_real_package(name: str) -> None:
-    values = paper_minimum_rtt() if name == "paper" else synthetic_series()[name]
+    if name.startswith("paper"):
+        values = paper_minimum_rtt()
+        values = standardized(values) if name.endswith("standardized") else values
+    else:
+        values = synthetic_series()[name]
+    # Both compute a segment's moments from prefix sums. On the standardized series two of the
+    # million segment likelihoods (segments of one and two points) differ by 5e-11 in rounding.
+    tolerance = 1e-9 if name.endswith("standardized") else 1e-11
     for real, port in zip(offline(BCP_PACKAGE, values), offline("bcp_numpy", values), strict=True):
         assert real.shape == port.shape
         np.testing.assert_array_equal(np.isneginf(port), np.isneginf(real))
         finite = np.isfinite(real)
-        np.testing.assert_allclose(port[finite], real[finite], rtol=1e-11, atol=1e-11)
+        np.testing.assert_allclose(port[finite], real[finite], rtol=tolerance, atol=tolerance)
     probabilities = [np.exp(offline(p, values)[2]).sum(0) for p in (BCP_PACKAGE, "bcp_numpy")]
     np.testing.assert_allclose(probabilities[1], probabilities[0], rtol=0, atol=1e-11)
 
@@ -592,17 +609,27 @@ def paper_inferences(method: str) -> tuple[list[dict], CongestionInferenceResult
     return json.loads(result.model_dump_json())["inferences"], result
 
 
+STANDARDIZES = "bcp_standardize" in ChangePointDetectionConfig.model_fields
+"""Whether the Jitterbug under test standardizes the input of `bcp` (after 2.6.0). These tests
+run on the repository's package (`test` jobs) and on the released one the page pins
+(`space-static` job), and the two differ until the page pins a release with the option."""
+
+BCP_GOLDEN = (35, 15) if STANDARDIZES else (28, 14)
+"""Periods and congested periods of `bcp` on the paper dataset
+(`tests/test_paper_regression.py`): with the standardized input, and with the raw one."""
+
+
 @pytest.mark.parametrize("method", ["ks_test", "jitter_dispersion"])
 def test_released_jitterbug_runs_bcp_on_the_port(
     method: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The paper goldens of `tests/test_paper_regression.py` (28 periods, 14 congested)."""
+    """The paper goldens of `tests/test_paper_regression.py`, on the port."""
     install_port(monkeypatch)
     from jitterbug.detection import get_available_algorithms
 
     assert "bcp" in get_available_algorithms()
     port, result = paper_inferences(method)
-    assert (len(result.inferences), len(result.get_congested_periods())) == (28, 14)
+    assert (len(result.inferences), len(result.get_congested_periods())) == BCP_GOLDEN
     if HAS_REAL_BCP:
         monkeypatch.undo()
         real, _ = paper_inferences(method)
@@ -626,7 +653,9 @@ def same_times(value: object) -> object:
 
 
 GOLDENS = {"bcp": (28, 14), "ruptures": (22, 11)}
-"""Periods and congested periods on the paper dataset (`tests/test_paper_regression.py`)."""
+"""Periods and congested periods on the paper dataset with the release that `worker.js` pins,
+2.6.0, whose `bcp` runs on the raw series. A release with `bcp_standardize` gives `BCP_GOLDEN`
+(35, 15) and "Congestion in 15 of 35 periods" below: update both with the pin."""
 
 
 @pytest.mark.skipif(not os.environ.get("PYODIDE_CHECK"), reason="set PYODIDE_CHECK to run")

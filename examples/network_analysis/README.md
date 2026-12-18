@@ -39,10 +39,14 @@ print(analyzer.get_summary_statistics(results))
 
 | Configuration | Periods | Congested | Paper's periods recovered | Spurious |
 | --- | --- | --- | --- | --- |
-| `--algorithm bcp --method ks_test` (the paper's) | 28 | 14 | 14 / 15 | 0 |
+| `--algorithm bcp --method ks_test` (the paper's) | 35 | 15 | 14 / 15 | 1 |
+| the same with `bcp_standardize: false` (the detector input of 2.6 and earlier) | 28 | 14 | 14 / 15 | 0 |
 | `--algorithm ruptures` (default) + jitter dispersion | 22 | 11 | 11 / 15 | 0 |
 
-"Recovered" means a detected congested period overlaps the reference one. Interval
+"Recovered" means a detected congested period overlaps the reference one. The spurious
+period of `bcp` is the hour before the episode of December 3, when the minimum RTT is
+already 2 to 3 ms above the baseline: a congested period of its own, right before the
+episode. The figures in `plots/` were made with the raw detector input. Interval
 boundaries differ from the 1.x implementation by a few minutes (different change point
 back ends), so counts and overlap are what the regression tests pin, not exact
 timestamps. Timestamps in the output are UTC.

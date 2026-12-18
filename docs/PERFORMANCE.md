@@ -48,6 +48,10 @@ lists the work behind the BCP numbers.
 - **Check:** every run's results are counted. All releases give 28 periods / 14 congested
   with BCP and 22 / 11 with ruptures, with either jitter method, so the timings compare
   the same analysis. The exception is 2.0 with its own BCP release (34 periods), below.
+  Releases after 2.6 standardize the detector's input by default
+  (`change_point_detection.bcp_standardize`) and give 35 / 15 with BCP; the detector does
+  the same work on the same number of points, and `bcp_standardize: false` gives the 28 /
+  14 of the releases measured here.
 
 ## Results
 

@@ -52,6 +52,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Results of `--algorithm bcp` change.** The Bayesian detector now runs on the minimum
+  RTT standardized as `(x - median) / scale`, where `scale` is a robust estimate of the
+  noise around the current level (`1.4826 * MAD(first differences) / sqrt(2)`; fallbacks
+  for quantized and constant series), instead of on the raw values. The detector's model
+  has a fixed prior that expects segment means near 0 and a noise variance near 1
+  (`StudentT()` of `bayesian-changepoint`: `mu0 = 0`, `kappa0 = alpha0 = beta0 = 1`), so on
+  raw milliseconds what it found depended on the baseline RTT and on the unit, not on the
+  size of a change relative to the noise: a 5-sigma step found on a 5 ms baseline was missed
+  on a 50 ms one, and series with a 55 ms baseline and daily 15 ms congestion episodes got
+  no change point at all. The transformation is an empirical-Bayes choice of the prior's
+  location and scale on the same model (`mu0 = median`, `beta0 = scale²`); the library is
+  unchanged. Adding a constant to a series or changing its unit now leaves the change
+  points unchanged, and times, jump magnitudes and everything else in the results stay in
+  the units of the data. On the 115 series of
+  [`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
+  (157 windows of 15 days), windows without any change point go from 8 to 0 and days that
+  the dataset labels `congestion` with at least one change point from 69 % to 97 %; with
+  the default jitter method, the days with an inferred congested period go from 60 % to 89 %
+  of the `congestion` days and from 7 % to 15 % of the `no_congestion` days (KS test: 47 %
+  to 51 %, and 3 % to 5 %). The detector reports about three times as many change points,
+  so results have more and shorter periods. On the paper dataset BCP gives 35 periods and
+  15 congested with either jitter method (28 and 14 before): 14 of the paper's 15 periods
+  are recovered as before, and the hour before the episode of December 3, when the minimum
+  RTT is already 2 to 3 ms above the baseline, becomes a congested period of its own.
+  `change_point_detection.bcp_standardize: false` restores the raw input and reproduces the
+  earlier results. `ruptures`, the default detector, and the incremental online back end
+  (`bocpd`) are not affected. The sliding-window online back end (`streaming.backend:
+  window`) with `bcp` is: on the paper dataset it gives 36 periods instead of 30, and half of
+  its final verdicts now wait for the window to move past weak change points that come and
+  go between reruns (see `docs/ONLINE_MODE.md`); its change points and provisional verdicts
+  are not delayed.
 - `DataLoader.load_from_influxdb` runs through the new database source layer: its
   errors are redacted, `input.series` applies, and an `input.time_column`/`rtt_column`
   mapping is honored instead of being replaced by `_time`/`_value`.

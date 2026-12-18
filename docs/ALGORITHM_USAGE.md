@@ -332,7 +332,9 @@ jitterbug analyze examples/network_analysis/data/raw.csv \
 
 Jitterbug 2.3.0 on an Apple M1, Python 3.12, whole `jitterbug analyze` command including
 start-up, 5 runs. The KS test itself takes about 0.13 s and jitter dispersion 0.03 s;
-about 1 s of each run is Python start-up and imports (PyTorch for BCP). See
+about 1 s of each run is Python start-up and imports (PyTorch for BCP). Since
+`bcp_standardize` (after 2.6) BCP gives 35 periods / 15 congested on this dataset, at the
+same cost; 28 / 14 is the raw detector input of the measured release. See
 [PERFORMANCE.md](PERFORMANCE.md) for the method and for earlier releases.
 
 ---
@@ -352,6 +354,11 @@ about 1 s of each run is Python start-up and imports (PyTorch for BCP). See
 - **Pros**: Provides uncertainty estimates, theoretically grounded
 - **Cons**: Slower execution, requires more memory
 - **Use when**: You need statistical rigor and uncertainty quantification
+- **Input**: by default the detector runs on the minimum RTT standardized with its median
+  and a robust noise scale (`change_point_detection.bcp_standardize: true`), so that
+  detection does not depend on the baseline RTT or on its unit; results stay in the units
+  of the data. `false` restores the raw input of 2.6 and earlier. See
+  [ALGORITHM_SELECTION_GUIDE.md](ALGORITHM_SELECTION_GUIDE.md).
 
 ### Method Selection Guide
 

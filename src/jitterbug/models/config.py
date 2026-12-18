@@ -45,6 +45,10 @@ class ChangePointDetectionConfig(BaseModel):
         Minimum time in seconds between change points.
     max_change_points : Optional[int]
         Maximum number of change points to detect.
+    bcp_standardize : bool
+        ``bcp`` only. Run the Bayesian detector on ``(x - median) / scale``, with a robust
+        noise scale, so that detection does not depend on the baseline RTT or on its unit
+        (default). ``False`` feeds it the raw minimum RTT, as up to 2.6.
     """
 
     algorithm: Literal["bcp", "ruptures"] = Field(
@@ -66,6 +70,16 @@ class ChangePointDetectionConfig(BaseModel):
         description=(
             "Torch device for the Bayesian detector (cpu, cuda, mps). CPU is the fastest "
             "choice for series of a few thousand points; GPUs only pay off for much longer ones."
+        ),
+    )
+
+    bcp_standardize: bool = Field(
+        default=True,
+        description=(
+            "Standardize the minimum RTT with its median and a robust noise scale before "
+            "the Bayesian detector (an empirical prior on location and scale). False "
+            "restores the raw input of 2.6 and earlier, whose detections depend on the "
+            "baseline level and on the unit."
         ),
     )
 
