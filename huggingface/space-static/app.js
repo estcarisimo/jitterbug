@@ -303,8 +303,8 @@ async function analyze() {
 async function onReady(versions) {
   console.info(`Jitterbug: ${(performance.now() / 1000).toFixed(1)} s, ready`);
   $("versions").textContent =
-    `Jitterbug ${versions.jitterbug}, ruptures ${versions.ruptures}, Python ${versions.python} ` +
-    `(Pyodide) · dataset revision `;
+    `Jitterbug ${versions.jitterbug}; bcp: ${versions.bcp}; ruptures ${versions.ruptures}; ` +
+    `Python ${versions.python} (Pyodide) · dataset revision `;
   setStatus("Loading the dataset…", true);
   const offer = await request({ type: "options" });
   if (offer.error) {

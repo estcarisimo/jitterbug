@@ -1,6 +1,8 @@
 # Native environment of the `space-static` CI job: the released Jitterbug and the library
 # versions of Pyodide 0.29.5 (its pyodide-lock.json), on CPython 3.12, since matplotlib 3.8.4
-# has no wheel for 3.13. The pure-Python pins are those of worker.js.
+# has no wheel for 3.13. The pure-Python pins are those of worker.js. The real
+# bayesian-changepoint and PyTorch are native only: the Pyodide side runs the NumPy port, and
+# the test compares the two.
 jitterbug-inference==2.6.0
 ruptures==1.1.10
 pydantic-settings==2.16.4
@@ -13,4 +15,8 @@ pyyaml==6.0.2
 pyarrow==22.0.0
 matplotlib==3.8.4
 zstandard==0.23.0
+bayesian-changepoint==1.2.2
+# On Linux, the CPU build of PyTorch, as in huggingface/space/requirements.txt.
+torch @ https://download.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
+torch==2.13.0 ; sys_platform != "linux" or platform_machine != "x86_64"
 pytest

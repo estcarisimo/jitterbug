@@ -1,19 +1,24 @@
 """The static Hugging Face Space (`huggingface/space-static/`): its Python side and its files.
 
 The Python side runs in Pyodide in the browser; here it runs with CPython, which needs pyarrow
-and matplotlib, so the tests are skipped without them. With ``PYODIDE_CHECK`` set (the
-`space-static` CI job), one more test runs it in Pyodide under Node and compares the results
-with native Jitterbug.
+and matplotlib, so the tests are skipped without them. Without the real
+``bayesian-changepoint`` (and PyTorch), the ``bcp`` detector runs on the Space's NumPy port, as
+in the browser; with it (the `test-bcp` and `space-static` CI jobs), the port is also compared
+with the real package. With ``PYODIDE_CHECK`` set (`space-static`), one more test runs the page's
+Python side in Pyodide under Node and compares the results with the native CLI.
 """
 
 import asyncio
 import base64
+import importlib
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -33,10 +38,22 @@ sys.path.insert(0, str(SPACE))
 from jitterbug_web import dataset, runner, worker_api  # noqa: E402
 from jitterbug_web.dataset import RemoteParquet, SparseFile, footer_length  # noqa: E402
 from jitterbug_web.runner import AnalysisError, Limits  # noqa: E402
-from jitterbug_web.settings import BROWSER_DETECTORS, DETECTORS, Settings  # noqa: E402
+from jitterbug_web.settings import (  # noqa: E402
+    BROWSER_DETECTORS,
+    DEFAULT_DETECTOR,
+    DETECTORS,
+    Settings,
+)
 
 from jitterbug import JitterbugAnalyzer, JitterbugConfig  # noqa: E402
 from jitterbug.io import ResultExporter  # noqa: E402
+from jitterbug.models import CongestionInferenceResult  # noqa: E402
+
+BCP_PACKAGE = "bayesian_changepoint_detection"
+BCP_MODULES = ("bayesian_models", "offline_likelihoods", "priors")
+HAS_REAL_BCP = importlib.util.find_spec(BCP_PACKAGE) is not None
+real_bcp = pytest.mark.skipif(not HAS_REAL_BCP, reason="bayesian-changepoint not installed")
+RAW_CSV = ROOT / "examples/network_analysis/data/raw.csv"
 
 DAY = 86_400
 START = 1_512_172_800  # 2017-12-02 00:00 UTC
@@ -106,6 +123,22 @@ class LocalFetch:
         return worker_api._slice(content, range_header), len(content)
 
 
+def install_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the NumPy port importable as `bayesian_changepoint_detection`, as the worker does."""
+    port = importlib.import_module("bcp_numpy")
+    monkeypatch.setitem(sys.modules, BCP_PACKAGE, port)
+    for name in BCP_MODULES:
+        module = importlib.import_module(f"bcp_numpy.{name}")
+        monkeypatch.setitem(sys.modules, f"{BCP_PACKAGE}.{name}", module)
+
+
+@pytest.fixture(autouse=True)
+def bcp_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the real package, the default detector runs on the port, as in the browser."""
+    if not HAS_REAL_BCP:
+        install_port(monkeypatch)
+
+
 @pytest.fixture(autouse=True)
 def small_tail(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fetch less than the synthetic footer first, so the second footer request is tested."""
@@ -135,6 +168,12 @@ def test_readme_lists_every_file_of_the_space() -> None:
         if p.is_file() and "__pycache__" not in p.parts
     ]
     assert sorted(listed) == sorted(present)
+
+
+def test_worker_installs_every_module_of_the_port() -> None:
+    port = sorted(p.name for p in (SPACE / "bcp_numpy").glob("*.py"))
+    assert sorted(js_list("BCP_PORT")) == port
+    assert f'const BCP_PACKAGE = "{BCP_PACKAGE}"' in WORKER
 
 
 def test_worker_lists_every_module_of_the_package() -> None:
@@ -196,8 +235,10 @@ def test_dataset_revision_is_the_manifest_one() -> None:
 # --- settings -----------------------------------------------------------------------------
 
 
-def test_default_settings_are_the_library_defaults() -> None:
-    assert Settings().to_config().model_dump() == JitterbugConfig().model_dump()
+def test_default_settings_are_the_library_defaults_but_the_detector() -> None:
+    expected = JitterbugConfig(change_point_detection={"algorithm": DEFAULT_DETECTOR})
+    assert Settings().to_config().model_dump() == expected.model_dump()
+    assert DEFAULT_DETECTOR == "bcp"
 
 
 def test_settings_from_the_page_convert_numbers() -> None:
@@ -206,9 +247,9 @@ def test_settings_from_the_page_convert_numbers() -> None:
     assert chosen.method == Settings().method
 
 
-def test_only_ruptures_runs_in_the_browser() -> None:
+def test_both_detectors_run_in_the_browser_bcp_first() -> None:
     assert set(DETECTORS) == {"ruptures", "bcp"}
-    assert BROWSER_DETECTORS == ("ruptures",)
+    assert BROWSER_DETECTORS == ("bcp", "ruptures")
 
 
 # --- range reads --------------------------------------------------------------------------
@@ -279,10 +320,11 @@ def test_options_offer_what_the_page_needs(session: worker_api.Session) -> None:
     offer = json.loads(run(session.options()))
     assert [s["value"] for s in offer["series"]] == ["s001", "s050", "s106"]
     assert offer["examples"][0]["value"] == "s106"
-    assert {d["value"]: d["available"] for d in offer["detectors"]} == {
-        "ruptures": True,
-        "bcp": False,
-    }
+    assert [(d["value"], d["available"]) for d in offer["detectors"]] == [
+        ("bcp", True),
+        ("ruptures", True),
+    ]
+    assert offer["defaults"]["detector"] == "bcp"
     assert offer["limits"] == runner.LIMITS.to_dict()
     assert offer["dataset"]["revision"] == dataset.DATASET_REVISION
 
@@ -328,7 +370,7 @@ def test_series_download_reproduces_the_run(
     ("series_id", "settings", "message"),
     [
         ("s999", "{}", "Choose a series"),
-        ("s106", '{"detector": "bcp"}', "needs PyTorch"),
+        ("s106", '{"detector": "rbeast"}', "does not run in the browser"),
         ("s106", '{"change_point_threshold": 5}', "threshold"),
     ],
 )
@@ -398,33 +440,175 @@ def test_unexpected_errors_name_only_their_type(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_version_names_the_libraries() -> None:
-    assert set(json.loads(worker_api.version())) == {"jitterbug", "ruptures", "python"}
+    versions = json.loads(worker_api.version())
+    assert set(versions) == {"jitterbug", "ruptures", "bcp", "python"}
+    expected = "bayesian-changepoint 1.2.2" if HAS_REAL_BCP else "NumPy port of"
+    assert versions["bcp"].startswith(expected)
+
+
+def test_version_names_the_port_in_the_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    install_port(monkeypatch)
+    assert worker_api.bcp_implementation() == "NumPy port of bayesian-changepoint==1.2.2"
+
+
+# --- the NumPy port of bayesian-changepoint ----------------------------------------------
+
+
+def synthetic_series() -> dict[str, np.ndarray]:
+    """Series with level and variance changes, pure noise, and a large offset."""
+    rng = np.random.default_rng(1)
+    return {
+        "steps": np.concatenate(
+            [rng.normal(10, 1, 100), rng.normal(15, 2, 80), rng.normal(9, 0.5, 120)]
+        ),
+        "noise": rng.normal(0, 1, 400),
+        "offset": 1e6 + rng.normal(0, 0.01, 200),
+        "short": np.array([1.0, 5.0]),
+    }
+
+
+def paper_minimum_rtt() -> np.ndarray:
+    """The minimum-RTT series that Jitterbug's detector receives for the paper dataset."""
+    from jitterbug.io import DataLoader
+    from jitterbug.models import InputConfig
+
+    data = DataLoader(InputConfig()).load_from_file(RAW_CSV)
+    return data.compute_minimum_intervals(15).to_arrays()[1]
+
+
+def offline(package: str, values: np.ndarray) -> list[np.ndarray]:
+    """Q, P and Pcp of one package, called exactly as Jitterbug's detector calls it."""
+    models = importlib.import_module(f"{package}.bayesian_models")
+    likelihoods = importlib.import_module(f"{package}.offline_likelihoods")
+    priors = importlib.import_module(f"{package}.priors")
+    n = len(values)
+    tables = models.offline_changepoint_detection(
+        values,
+        lambda x: float(priors.const_prior(x, p=1 / (n + 1))),
+        likelihoods.StudentT(device="cpu"),
+        device="cpu",
+    )
+    return [np.asarray(t.detach().cpu().numpy() if hasattr(t, "detach") else t) for t in tables]
+
+
+@real_bcp
+@pytest.mark.parametrize("name", [*synthetic_series(), "paper"])
+def test_port_equals_the_real_package(name: str) -> None:
+    values = paper_minimum_rtt() if name == "paper" else synthetic_series()[name]
+    for real, port in zip(offline(BCP_PACKAGE, values), offline("bcp_numpy", values), strict=True):
+        assert real.shape == port.shape
+        np.testing.assert_array_equal(np.isneginf(port), np.isneginf(real))
+        finite = np.isfinite(real)
+        np.testing.assert_allclose(port[finite], real[finite], rtol=1e-11, atol=1e-11)
+    probabilities = [np.exp(offline(p, values)[2]).sum(0) for p in (BCP_PACKAGE, "bcp_numpy")]
+    np.testing.assert_allclose(probabilities[1], probabilities[0], rtol=0, atol=1e-11)
+
+
+@real_bcp
+def test_port_prior_is_the_float32_log_of_the_original() -> None:
+    real = importlib.import_module(f"{BCP_PACKAGE}.priors")
+    port = importlib.import_module("bcp_numpy.priors")
+    for p in (1 / 1441, 1 / 3, 0.25, 1.0):
+        assert port.const_prior(5, p=p) == real.const_prior(5, p=p)
+
+
+def test_port_rejects_what_the_original_rejects() -> None:
+    models = importlib.import_module("bcp_numpy.bayesian_models")
+    likelihoods = importlib.import_module("bcp_numpy.offline_likelihoods")
+    with pytest.raises(ValueError, match="NaN"):
+        models.offline_changepoint_detection(
+            np.array([1.0, np.nan]), lambda _: -1.0, likelihoods.StudentT()
+        )
+    with pytest.raises(ValueError, match="total mass"):
+        models.offline_changepoint_detection(
+            np.arange(10.0), lambda _: np.log(0.5), likelihoods.StudentT()
+        )
+
+
+def paper_inferences(method: str) -> tuple[list[dict], CongestionInferenceResult]:
+    """BCP on the paper dataset with the method: the exported inferences and the result."""
+    config = JitterbugConfig(
+        change_point_detection={"algorithm": "bcp"}, jitter_analysis={"method": method}
+    )
+    result = JitterbugAnalyzer(config).analyze_from_file(RAW_CSV)
+    return json.loads(result.model_dump_json())["inferences"], result
+
+
+@pytest.mark.parametrize("method", ["ks_test", "jitter_dispersion"])
+def test_released_jitterbug_runs_bcp_on_the_port(
+    method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The paper goldens of `tests/test_paper_regression.py` (28 periods, 14 congested)."""
+    install_port(monkeypatch)
+    from jitterbug.detection import get_available_algorithms
+
+    assert "bcp" in get_available_algorithms()
+    port, result = paper_inferences(method)
+    assert (len(result.inferences), len(result.get_congested_periods())) == (28, 14)
+    if HAS_REAL_BCP:
+        monkeypatch.undo()
+        real, _ = paper_inferences(method)
+        assert port == real
 
 
 # --- Pyodide ------------------------------------------------------------------------------
 
 
+def same_times(value: object) -> object:
+    """Parse ``*_timestamp`` strings: the CLI writes ``2017-12-02 12:30:10+00:00``, the
+    exporter the page uses ``2017-12-02T12:30:10+00:00``."""
+    if isinstance(value, dict):
+        return {
+            k: datetime.fromisoformat(v) if k.endswith("_timestamp") else same_times(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [same_times(v) for v in value]
+    return value
+
+
+GOLDENS = {"bcp": (28, 14), "ruptures": (22, 11)}
+"""Periods and congested periods on the paper dataset (`tests/test_paper_regression.py`)."""
+
+
 @pytest.mark.skipif(not os.environ.get("PYODIDE_CHECK"), reason="set PYODIDE_CHECK to run")
 def test_pyodide_results_equal_native_results(tmp_path: Path) -> None:
-    """Run the Space's Python side in Pyodide on the paper dataset; compare with CPython."""
+    """
+    Run the page's Python side in Pyodide on the paper dataset, with both detectors and both
+    jitter methods, and compare each result with the native CLI run on the configuration the
+    page exports. ``bcp`` runs on the NumPy port in Pyodide and on the real package natively.
+    """
     node = shutil.which("node")
     assert node, "the Pyodide check needs Node"
-    raw = ROOT / "examples/network_analysis/data/raw.csv"
     output = tmp_path / "pyodide.json"
     subprocess.run(
-        [node, ROOT / "tests/space_static/pyodide_check.mjs", SPACE, output, raw, "s106"],
+        [node, ROOT / "tests/space_static/pyodide_check.mjs", SPACE, output, RAW_CSV, "s106"],
         check=True,
-        timeout=900,
+        timeout=1800,
     )
     results = json.loads(output.read_text())
     assert results["version"]["ruptures"] == "1.1.10"
-    for method, outcome in results["uploads"].items():
-        native = JitterbugAnalyzer(JitterbugConfig(jitter_analysis={"method": method}))
-        exported = tmp_path / f"{method}.json"
-        ResultExporter().export_to_json(native.analyze_from_file(raw), exported)
-        expected = json.loads(exported.read_text())
+    assert results["version"]["bcp"] == "NumPy port of bayesian-changepoint==1.2.2"
+    cli = shutil.which("jitterbug")
+    for key, outcome in results["uploads"].items():
+        detector = key.split()[0]
         assert outcome["deleted"]
-        assert outcome["result"]["inferences"] == expected["inferences"], method
-    # s106 is the series of the paper dataset.
-    assert results["series"]["verdict"].startswith("Congestion in 11 of 22 periods")
+        inferences = outcome["result"]["inferences"]
+        congested = sum(i["is_congested"] for i in inferences)
+        assert (len(inferences), congested) == GOLDENS[detector], key
+        if detector == "bcp" and not HAS_REAL_BCP:
+            continue
+        config = tmp_path / f"{key.replace(' ', '-')}.yaml"
+        config.write_text(outcome["config"])
+        native = tmp_path / f"{key.replace(' ', '-')}.json"
+        if cli:
+            command = [cli, "analyze", RAW_CSV, "--config", config, "--output", native]
+            subprocess.run(command, check=True, capture_output=True, timeout=600)
+        else:  # the CLI's dependencies are missing: same analysis through the API
+            result = JitterbugAnalyzer(JitterbugConfig.from_file(config)).analyze_from_file(RAW_CSV)
+            ResultExporter().export_to_json(result, native)
+        expected = json.loads(native.read_text())["inferences"]
+        assert same_times(inferences) == same_times(expected), key
+    # s106 of the dataset is the series of the paper dataset; the page analyzes it with bcp.
+    assert results["series"]["verdict"].startswith("Congestion in 14 of 28 periods")
     assert results["series"]["downloaded"] < 7_618_022 / 2

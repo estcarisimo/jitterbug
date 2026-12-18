@@ -72,8 +72,11 @@
         <legend>Change point detector</legend>
       </fieldset>
       <p class="note" id="detector-note">
-        bcp needs PyTorch, which does not run in the browser. It is available in the Python
-        package: <code>pip install "jitterbug-inference[bcp]"</code>.
+        In the browser, bcp runs on a NumPy port of the offline detector of
+        <a href="https://pypi.org/project/bayesian-changepoint/">bayesian-changepoint</a>
+        1.2.2, because that package needs PyTorch, which does not run here. The port gives
+        the same change points (the tests compare the two). On your computer,
+        <code>pip install "jitterbug-inference[bcp]"</code> runs the real package.
       </p>
       <fieldset id="methods">
         <legend>Jitter method</legend>

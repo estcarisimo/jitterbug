@@ -65,8 +65,8 @@ huggingface/space/       Gradio demo for a Hugging Face Space: app.py (entry poi
                          (dataset, settings, runner with the limits, figure, page, ui)
 huggingface/space-static/ the demo as a static page (free Space): index.html, app.js (page),
                          worker.js (Pyodide in a Web Worker), jitterbug_web/ (Python side),
-                         wheels/ (WebAssembly wheel of ruptures, from
-                         tools/build_ruptures_wasm_wheel.sh)
+                         bcp_numpy/ (NumPy port of the bcp detector's library), wheels/
+                         (WebAssembly wheel of ruptures, from tools/build_ruptures_wasm_wheel.sh)
 docs/                    Markdown guides + API stubs, built into the MkDocs site (mkdocs.yml)
 ```
 
@@ -183,13 +183,19 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   3.13) with the library versions of Pyodide's lock file, not the Gradio Space's pins. PyPI
   has no WebAssembly wheel of `ruptures`, so `wheels/` holds one built from the unchanged
   PyPI sdist by `tools/build_ruptures_wasm_wheel.sh`; never edit the wheel or vendor a
-  rewritten detector, rebuild it (the `space-static-wheel` CI job checks the bytes). `bcp`
-  cannot run there (PyTorch). The Pyodide version appears in `worker.js`, the build script,
-  `tests/space_static/package.json` and the README, and the README lists every file of the
-  folder; tests check all of it. `space-static` (CI) runs the page's Python side in Pyodide
-  under Node and compares it with native Jitterbug on the paper dataset; it needs the
-  network. The page shows what the worker returns with `textContent` only. Same rule as the
-  Gradio Space: nobody deploys from CI.
+  rewritten `ruptures`, rebuild it (the `space-static-wheel` CI job checks the bytes).
+  `bcp`, the page's default detector, runs on `bcp_numpy/`: a NumPy port of exactly what
+  `BayesianChangePointDetector` calls in `bayesian-changepoint` 1.2.2
+  (`offline_changepoint_detection`, offline `StudentT`, `const_prior` with its float32 log),
+  which the worker installs as `bayesian_changepoint_detection` because PyTorch does not run
+  in Pyodide. It is not a silent substitute: the page names it, and its tests compare it with
+  the real package (tight tolerance; identical periods and paper goldens). Change it only
+  with those tests, and never ship it outside this folder. The Pyodide version appears in
+  `worker.js`, the build script, `tests/space_static/package.json` and the README, and the
+  README lists every file of the folder; tests check all of it. `space-static` (CI) runs the
+  page's Python side in Pyodide under Node and compares it with the native CLI on the paper
+  dataset, with both detectors; it needs the network. The page shows what the worker
+  returns with `textContent` only. Same rule as the Gradio Space: nobody deploys from CI.
 - Plotting is matplotlib only (`JitterbugPlotter`). The plotly dashboard and
   interactive modules were removed in 2.1; do not add plotly back without an explicit
   request for interactivity.

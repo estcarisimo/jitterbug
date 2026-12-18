@@ -102,7 +102,7 @@ class Session:
                         "label": DETECTOR_LABELS.get(d, d),
                         "available": d in BROWSER_DETECTORS,
                     }
-                    for d in reversed(DETECTORS)
+                    for d in sorted(DETECTORS, key=_detector_order)
                 ],
                 "methods": [{"value": m, "label": METHOD_LABELS.get(m, m)} for m in METHODS],
                 "intervals": list(INTERVAL_CHOICES),
@@ -181,15 +181,36 @@ def version() -> str:
     Returns
     -------
     str
-        JSON object: ``jitterbug``, ``ruptures`` and ``python``.
+        JSON object: ``jitterbug``, ``ruptures``, ``bcp`` (what runs the Bayesian
+        detector) and ``python``.
     """
     return json.dumps(
         {
             "jitterbug": metadata.version("jitterbug-inference"),
             "ruptures": metadata.version("ruptures"),
+            "bcp": bcp_implementation(),
             "python": platform.python_version(),
         }
     )
+
+
+def bcp_implementation() -> str:
+    """
+    Say what ``bayesian_changepoint_detection`` is: the real package or the NumPy port.
+
+    Returns
+    -------
+    str
+        For example ``NumPy port of bayesian-changepoint==1.2.2``, or ``not installed``.
+    """
+    try:
+        import bayesian_changepoint_detection as package
+    except ImportError:
+        return "not installed"
+    ported = getattr(package, "PORTED_FROM", None)
+    if ported:
+        return f"NumPy port of {ported}"
+    return f"bayesian-changepoint {metadata.version('bayesian-changepoint')}"
 
 
 def analyze_upload(path: str, settings: str, input_options: str, narrow: bool) -> str:
@@ -226,13 +247,18 @@ def analyze_upload(path: str, settings: str, input_options: str, narrow: bool) -
         file.unlink(missing_ok=True)
 
 
+def _detector_order(detector: str) -> int:
+    """Offered detectors first, in their order, then the others."""
+    return BROWSER_DETECTORS.index(detector) if detector in BROWSER_DETECTORS else 99
+
+
 def _config(settings: str, **input_options: Any) -> JitterbugConfig:
     """Build the configuration, refusing a detector that cannot run in the browser."""
     choice = Settings.from_page(json.loads(settings))
     if choice.detector not in BROWSER_DETECTORS:
         raise AnalysisError(
-            f"The {choice.detector} detector needs PyTorch, which does not run in the browser. "
-            "Choose ruptures, or install Jitterbug on your computer."
+            f"The {choice.detector} detector does not run in the browser. Choose "
+            f"{' or '.join(BROWSER_DETECTORS)}, or install Jitterbug on your computer."
         )
     return choice.to_config(**input_options)
 

@@ -175,7 +175,10 @@ PYODIDE_CHECK=1 uv run --no-project --python 3.12 \
 After a release, update the Jitterbug wheel URL in `worker.js`, the pins in
 `tests/space_static/requirements.txt` and the version in its README. A new Pyodide version
 needs a new `ruptures` wheel: set the versions in `tools/build_ruptures_wasm_wheel.sh` and run
-it. Its README lists the files to upload.
+it. The page's `bcp` detector runs on `bcp_numpy/`, a NumPy port of what Jitterbug uses of
+`bayesian-changepoint`; run the tests with the `bcp` extra installed (as the `test-bcp` and
+`space-static` CI jobs do) to compare it with the real package. Its README lists the files to
+upload.
 
 ## Reporting issues
 

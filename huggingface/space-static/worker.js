@@ -47,6 +47,12 @@ const MODULES = [
   "worker_api.py",
 ];
 
+// The NumPy port of the offline detector of bayesian-changepoint (`bcp_numpy/`), installed
+// under the package's import name, so Jitterbug's `bcp` detector finds it. The real package
+// needs PyTorch, which Pyodide does not have.
+const BCP_PORT = ["__init__.py", "bayesian_models.py", "offline_likelihoods.py", "priors.py"];
+const BCP_PACKAGE = "bayesian_changepoint_detection";
+
 const HOME = "/home/pyodide";
 const UPLOADS = "/uploads";
 
@@ -69,20 +75,25 @@ async function start() {
   const micropip = pyodide.pyimport("micropip");
   const wheels = WHEELS.map((wheel) => new URL(wheel, self.location.href).href);
   await micropip.install(wheels, { deps: false });
-  const folder = `${HOME}/jitterbug_web`;
-  pyodide.FS.mkdirTree(folder);
   pyodide.FS.mkdirTree(UPLOADS);
-  await Promise.all(
-    MODULES.map(async (name) => {
-      const response = await fetch(new URL(`jitterbug_web/${name}`, self.location.href));
-      if (!response.ok) throw new Error(`jitterbug_web/${name}: HTTP ${response.status}`);
-      pyodide.FS.writeFile(`${folder}/${name}`, await response.text());
-    }),
-  );
+  await Promise.all([
+    ...copy("jitterbug_web", MODULES, "jitterbug_web"),
+    ...copy("bcp_numpy", BCP_PORT, BCP_PACKAGE),
+  ]);
   progress("Starting Jitterbug…");
   api = pyodide.pyimport("jitterbug_web.worker_api");
   session = api.Session(api.fetch_range);
   postMessage({ type: "ready", version: api.version() });
+}
+
+// Fetch Python files of the Space into a package folder of the worker's file system.
+function copy(source, names, target) {
+  pyodide.FS.mkdirTree(`${HOME}/${target}`);
+  return names.map(async (name) => {
+    const response = await fetch(new URL(`${source}/${name}`, self.location.href));
+    if (!response.ok) throw new Error(`${source}/${name}: HTTP ${response.status}`);
+    pyodide.FS.writeFile(`${HOME}/${target}/${name}`, await response.text());
+  });
 }
 
 // A file name the worker's file system accepts, with the visitor's extension kept, since

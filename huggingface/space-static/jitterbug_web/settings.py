@@ -34,20 +34,26 @@ METHODS = choices(JitterAnalysisConfig, "method")
 TIME_UNITS = choices(InputConfig, "time_unit")
 RTT_UNITS = choices(InputConfig, "rtt_unit")
 
-BROWSER_DETECTORS = ("ruptures",)
-"""Detectors that run in the browser. ``bcp`` needs PyTorch, which Pyodide does not have."""
+BROWSER_DETECTORS = ("bcp", "ruptures")
+"""
+Detectors offered, the default first. In the browser ``bcp`` runs on ``bcp_numpy``, a NumPy port
+of the part of ``bayesian-changepoint`` it uses, since that package needs PyTorch.
+"""
+DEFAULT_DETECTOR = BROWSER_DETECTORS[0]
+"""The page's default; the library's is ``ruptures``. BCP is the method of the paper."""
 
 INTERVAL_CHOICES = (5, 15, 30, 60, 120, 240)
 """Minimum-RTT intervals offered, in minutes."""
 
-DETECTOR_LABELS = {"ruptures": "ruptures (PELT)", "bcp": "bcp (Bayesian)"}
+DETECTOR_LABELS = {"ruptures": "ruptures (PELT)", "bcp": "bcp (Bayesian, the paper's method)"}
 METHOD_LABELS = {"jitter_dispersion": "Jitter dispersion", "ks_test": "KS test"}
 
 
 @dataclass(frozen=True)
 class Settings:
     """
-    What the visitor chose. The fields are the ones of `JitterbugConfig`.
+    What the visitor chose. The fields are the ones of `JitterbugConfig`; all defaults are
+    the library's except the detector, `DEFAULT_DETECTOR`.
 
     Attributes
     ----------
@@ -67,7 +73,7 @@ class Settings:
     interval_minutes: int = DEFAULTS.data_processing.minimum_interval_minutes
     change_point_threshold: float = DEFAULTS.change_point_detection.threshold
     latency_threshold: float = DEFAULTS.latency_jump.threshold
-    detector: str = DEFAULTS.change_point_detection.algorithm
+    detector: str = DEFAULT_DETECTOR
 
     @classmethod
     def from_page(cls, values: dict[str, Any]) -> "Settings":

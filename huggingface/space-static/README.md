@@ -34,16 +34,40 @@ server receives the file, and the Space needs no hardware of its own.
 The daily labels shown next to a dataset series are the output of another inference method,
 not ground truth.
 
+## Bayesian change points without PyTorch
+
+The default detector is `bcp`, the Bayesian offline change point detection of the paper,
+through the package [`bayesian-changepoint`](https://pypi.org/project/bayesian-changepoint/)
+1.2.2. That package needs PyTorch, which Pyodide does not have. So the Space ships
+`bcp_numpy/`, a NumPy and SciPy port of the three parts of it that Jitterbug uses
+(`offline_changepoint_detection`, the `StudentT` likelihood and `const_prior`: the same
+algorithm, signatures and float32 prior), and installs it in the browser under the package's
+import name. The released Jitterbug then runs `algorithm: bcp` unchanged. The page and its
+footer say that the Bayesian step runs on the port. `bcp_numpy/LICENSE` is the original's MIT
+license.
+
+The tests compare the port with the real package (`tests/test_huggingface_space_static.py`, in
+CI where PyTorch is installed):
+
+- log evidence, segment likelihoods and change point log-probabilities agree within a
+  relative 5e-13 on synthetic series and on the paper dataset's 1,440 minimum-RTT intervals,
+  with the same impossible (`-inf`) entries, and the change point probabilities within 4e-13;
+- on the paper dataset (`examples/network_analysis/data/raw.csv`), BCP with the KS test and
+  BCP with jitter dispersion give exactly the same periods as the real package and as the
+  native `jitterbug analyze` (28 periods, 14 congested: the golden values of
+  `tests/test_paper_regression.py`), in Pyodide as well;
+- the five curated series give the same results with the port and with the real package.
+
+`ruptures` stays available as the alternative.
+
 ## What differs from the Gradio demo
 
 `huggingface/space/` is the same demo as a Gradio app, for a Space with a CPU. This one:
 
-- offers only the `ruptures` detector. `bcp` needs PyTorch, which Pyodide does not have; the
-  page says so and shows the command to install it.
+- runs `bcp` on the NumPy port above, and makes it the default.
 - runs NumPy 2.2.5, pandas 2.3.3, SciPy 1.14.1, pyarrow 22.0.0 and matplotlib 3.8.4, the
   versions of Pyodide 0.29.5, instead of the Gradio Space's pins. On the paper dataset the
-  results are identical to native Jitterbug 2.6.0 (`tests/test_huggingface_space_static.py`
-  checks it in CI).
+  results are identical to native Jitterbug 2.6.0 with both detectors (CI checks it).
 - ships its own WebAssembly wheel of `ruptures` 1.1.10 (`wheels/`): PyPI has none and Pyodide
   does not include it. It is built from the unchanged PyPI source by
   `tools/build_ruptures_wasm_wheel.sh`, which reproduces it byte for byte. `typer`, which only
@@ -64,19 +88,22 @@ not ground truth.
 | Minimum-RTT intervals | 3,000 (a month of 15-minute intervals) |
 | Run time | 300 seconds, or the Stop button |
 
-The detector needs memory quadratic in the number of minimum-RTT intervals, and WebAssembly
-gives a page at most 4 GB. Measured on the largest series, `s092` (180,283 samples), with
-Node 26 and Pyodide 0.29.5 on a 2-core laptop (KS test):
+Both detectors need memory quadratic in the number of minimum-RTT intervals, and WebAssembly
+gives a page at most 4 GB. Measured with Node 26 and Pyodide 0.29.5 on a 2-core laptop (KS
+test; the time includes reading the series and drawing the figure, and the first analysis of
+a visit also pays a few seconds of imports):
 
-| Intervals | Time | WebAssembly memory |
+| Series, intervals | bcp | ruptures |
 |---|---|---|
-| 1,505 (240 minutes) | 20 s | 0.45 GB |
-| 3,000 (120 minutes) | 24 s | 0.62 GB |
-| 5,978 (60 minutes) | 49 s | 1.16 GB |
+| `s106`, 1,440 (15 minutes) | 16 s, 0.36 GB | 13 s, 0.30 GB |
+| `s023`, 2,453 (15 minutes) | 22 s, 0.52 GB | 78 s, 0.43 GB |
+| `s092`, 1,505 (240 minutes) | 20 s, 0.52 GB | 20 s, 0.45 GB |
+| `s092`, 3,000 (120 minutes) | 24 s, 0.74 GB | 24 s, 0.62 GB |
+| `s092`, 5,978 (60 minutes), over the limit | 52 s, 1.93 GB | 49 s, 1.16 GB |
 
-In headless Chromium the largest renderer process peaked at 1.3 GB with 3,000 intervals.
-`s023` (2,453 intervals) takes 78 s: the run time of `ruptures` also depends on the series.
-Over the limit, the page names the shortest interval length that fits.
+Memory is the WebAssembly heap. In headless Chromium the largest renderer process peaked at
+1.3 GB with 3,000 intervals (ruptures). The run time of `ruptures` depends on the series more
+than that of `bcp`. Over the limit, the page names the shortest interval length that fits.
 
 ## Preview locally
 
@@ -106,6 +133,11 @@ jitterbug_web/page.py
 jitterbug_web/runner.py
 jitterbug_web/settings.py
 jitterbug_web/worker_api.py
+bcp_numpy/LICENSE
+bcp_numpy/__init__.py
+bcp_numpy/bayesian_models.py
+bcp_numpy/offline_likelihoods.py
+bcp_numpy/priors.py
 wheels/ruptures-1.1.10-cp313-cp313-pyemscripten_2025_0_wasm32.whl
 ```
 
@@ -117,4 +149,6 @@ in the GitHub repository; change it there. The dataset repository and revision a
 in `jitterbug_web/dataset.py`, the limits are in `jitterbug_web/runner.py`, and the Pyodide
 version, packages and wheels are at the top of `worker.js`. A new Pyodide version with another
 Python needs a new `ruptures` wheel: change the versions in
-`tools/build_ruptures_wasm_wheel.sh` and run it.
+`tools/build_ruptures_wasm_wheel.sh` and run it. `bcp_numpy/` follows `bayesian-changepoint`
+1.2.2: if Jitterbug's `bcp` detector or that package change, change the port with them; the
+comparison tests fail otherwise.
