@@ -90,8 +90,9 @@ CI where PyTorch is installed):
 | Minimum-RTT intervals | 3,000 (a month of 15-minute intervals) |
 | Run time | 300 seconds, or the Stop button |
 
-Both detectors need memory quadratic in the number of minimum-RTT intervals, and WebAssembly
-gives a page at most 4 GB. Measured with Jitterbug 2.8.0, Node 26 and Pyodide 0.29.5 on a
+`ruptures` needs memory quadratic in the number of minimum-RTT intervals, as `bcp` did up to
+Jitterbug 2.7.0, and WebAssembly gives a page at most 4 GB. Since 2.8.0 `bcp` needs time
+quadratic in that number and little memory. Measured with Jitterbug 2.8.0, Node 26 and Pyodide 0.29.5 on a
 2-core laptop (KS test; each value is the first analysis of a new worker, so the time includes
 its imports, reading the series and drawing the figure):
 
@@ -107,7 +108,8 @@ Memory is the WebAssembly heap. In headless Chromium the largest renderer proces
 1.3 GB with 3,000 intervals (ruptures, with Jitterbug 2.6.0). The run time of `ruptures`
 depends on the series more than that of `bcp`. Since 2.8.0 `bcp` no longer builds the
 detector's tables: with 2.7.0 its column read 11, 30, 14, 39 and 149 s, with 0.35 to 1.89 GB.
-The limit stays for `ruptures`. Over the limit, the page names the shortest interval length that fits.
+The limit stays for both detectors, because `ruptures` still needs it. Over the limit, the
+page names the shortest interval length that fits.
 
 ## Preview locally
 

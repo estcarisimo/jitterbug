@@ -194,9 +194,9 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
 - `huggingface/space/` runs the released package pinned in its `requirements.txt`, not
   `src/`, through the public API only. Gradio is not a project dependency: its tests skip
   everywhere but in the `space` CI job, which installs that file. `sdk_version` in its
-  README header and `gradio==` in `requirements.txt` must match. Both detectors need memory
-  quadratic in the number of minimum-RTT intervals, so keep the caps of `demo/runner.py`
-  when changing it. Nobody deploys from CI; do not create or push to a Space without the
+  README header and `gradio==` in `requirements.txt` must match. `ruptures` needs memory
+  quadratic in the number of minimum-RTT intervals (`bcp` did up to 2.7.0 and still needs
+  quadratic time), so keep the caps of `demo/runner.py` when changing it. Nobody deploys from CI; do not create or push to a Space without the
   maintainer's explicit go-ahead.
 - `huggingface/space-static/` runs Jitterbug 2.8.0 in the browser (Pyodide 0.29.5, Python
   3.13) with the library versions of Pyodide's lock file, not the Gradio Space's pins. PyPI

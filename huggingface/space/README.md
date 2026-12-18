@@ -61,10 +61,11 @@ test on a 2-core laptop (Intel i5-5257U); memory is the peak of the whole proces
 | 5,978 (60 minutes) | 26 s, 1.2 GB | 9 s, 0.8 GB |
 | 23,770 (15 minutes) | over 5 GB, stopped | 58 s, 0.7 GB |
 
-The number of samples hardly matters; the number of intervals does, because `ruptures`
-needs memory quadratic in it, as `bcp` did up to Jitterbug 2.7.0 (the `bcp` column is measured
-with 2.8.0, and the limit is the same for both detectors). The run time of `ruptures` also depends on the series: `s023`
-took 50 s with 2,453 intervals, and 3,000 intervals of pure noise did not finish in 280 s.
+The number of samples hardly matters; the number of intervals does. `ruptures` needs memory
+quadratic in it, as `bcp` did up to Jitterbug 2.7.0. The `bcp` column is measured with 2.8.0,
+whose `bcp` needs time quadratic in it and little memory. The limit of 3,000 intervals stays
+for both detectors, because `ruptures` still needs it. The run time of `ruptures` also depends
+on the series: `s023` took 50 s with 2,453 intervals, and 3,000 intervals of pure noise did not finish in 280 s.
 That is why there is a time limit as well.
 
 Only the drawing is thinned for long series (to 50,000 samples), never the analysis.

@@ -40,8 +40,8 @@ class Limits:
     rows : int
         Most rows in a file.
     intervals : int
-        Most minimum-RTT intervals. Both detectors need memory quadratic in this number,
-        and at least quadratic time.
+        Most minimum-RTT intervals. ``ruptures`` needs memory quadratic in this number, and
+        both detectors at least quadratic time.
     seconds : float
         Longest run.
     memory_mb : int

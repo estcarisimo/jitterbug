@@ -34,7 +34,7 @@ class Limits:
     rows : int
         Most rows in a file.
     intervals : int
-        Most minimum-RTT intervals. The detector needs memory quadratic in this number, and
+        Most minimum-RTT intervals. ``ruptures`` needs memory quadratic in this number, and
         WebAssembly gives a page at most 4 GB.
     seconds : float
         Longest run; the page stops the worker after it. The visitor can stop it sooner.
