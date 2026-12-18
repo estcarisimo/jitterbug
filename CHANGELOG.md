@@ -36,6 +36,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `huggingface/space/`: a Gradio demo for a Hugging Face Space. It analyzes a series of
   that dataset or an uploaded file with the released package and shows the change points,
   the congested periods and the dataset's daily labels.
+- `huggingface/space-static/`: the same demo as a static page for a free Hugging Face Space.
+  Jitterbug 2.6.0 runs in the visitor's browser with Pyodide 0.29.5, in a Web Worker, with a
+  WebAssembly wheel of `ruptures` built from its PyPI source
+  (`tools/build_ruptures_wasm_wheel.sh`, reproducible byte for byte). Its default detector
+  is `bcp`, on `bcp_numpy/`, a NumPy port of the offline detector of `bayesian-changepoint`
+  1.2.2 (which needs PyTorch, absent from the browser), installed under that package's import
+  name; a note at the top of the page says so. The port agrees with the real package within 5e-13 on
+  log-probabilities, and on the paper dataset BCP with either jitter method gives the same
+  periods as native `jitterbug analyze` (28, 14 congested); `ruptures` stays available. A
+  dataset series is read with HTTP range requests. The new `space-static` CI job compares
+  the page's results in Pyodide with the native CLI.
 
 ### Changed
 

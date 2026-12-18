@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jitterbug demo</title>
+  <meta name="description" content="Infer network congestion from RTT time series, in your browser.">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Jitterbug: congestion inference from RTT</h1>
+    <p>
+      Jitterbug looks for periods in which the minimum round-trip time of a network path goes
+      up <strong>and</strong> its jitter changes, and reports them as congested. Pick a series
+      or open your own file. Method:
+      <a href="https://estcarisimo.github.io/assets/pdf/papers/2022-pam-jitterbug.pdf">PAM 2022
+      paper</a>.
+    </p>
+    <p class="note">
+      Everything runs in your browser, with Python compiled to WebAssembly
+      (<a href="https://pyodide.org/">Pyodide</a>): no server sees your file. The first visit
+      downloads about 60 MB, which the browser then keeps.
+    </p>
+    <aside class="callout" id="bcp-notice" role="note" aria-labelledby="bcp-notice-title">
+      <p class="callout-title" id="bcp-notice-title">Note: Bayesian change points in the browser</p>
+      <p>
+        Jitterbug recommends the Bayesian change point detector (bcp). Its reference
+        implementation, the
+        <a href="https://pypi.org/project/bayesian-changepoint/">bayesian-changepoint</a>
+        package, runs on PyTorch, which is not available in the browser, so here the Bayesian
+        step runs on a NumPy port of it, checked against the reference. For the reference
+        implementation, install Jitterbug on your computer:
+        <code>pip install "jitterbug-inference[bcp]"</code>.
+      </p>
+    </aside>
+  </header>
+
+  <main>
+    <form id="form" class="controls" novalidate>
+      <fieldset>
+        <legend>Data</legend>
+        <label><input type="radio" name="source" value="dataset" checked> Dataset series</label>
+        <label><input type="radio" name="source" value="upload"> Your file</label>
+      </fieldset>
+
+      <div id="dataset-group">
+        <fieldset id="examples">
+          <legend>Examples</legend>
+        </fieldset>
+        <label class="field">
+          <span id="series-label">Or any series of the dataset</span>
+          <select id="series" name="series"><option>Loading…</option></select>
+        </label>
+      </div>
+
+      <div id="upload-group" hidden>
+        <label class="field">
+          <span id="upload-label">RTT samples</span>
+          <input id="upload" type="file" name="upload"
+                 accept=".csv,.tsv,.txt,.json,.jsonl,.parquet,.pq,.arrow,.feather,.gz,.zst,.bz2,.xz">
+        </label>
+        <p class="note">
+          A CSV with the columns <code>epoch</code> (Unix seconds) and <code>values</code>
+          (milliseconds) needs no options;
+          <a href="https://estcarisimo.github.io/jitterbug/INPUT_FORMATS/">other formats</a>
+          work too. The file stays on your computer.
+        </p>
+        <details>
+          <summary>File options</summary>
+          <label class="field"><span>Time column</span>
+            <input id="time_column" name="time_column" value="epoch" maxlength="100"></label>
+          <label class="field"><span>RTT column</span>
+            <input id="rtt_column" name="rtt_column" placeholder="automatic" maxlength="100"></label>
+          <label class="field"><span>Time unit</span>
+            <select id="time_unit" name="time_unit"></select></label>
+          <label class="field"><span>RTT unit</span>
+            <select id="rtt_unit" name="rtt_unit"></select></label>
+        </details>
+      </div>
+
+      <fieldset id="detectors">
+        <legend>Change point detector</legend>
+      </fieldset>
+      <p class="note" id="detector-note">
+        Here bcp runs on the NumPy port of bayesian-changepoint 1.2.2 (see the note above).
+      </p>
+      <fieldset id="methods">
+        <legend>Jitter method</legend>
+      </fieldset>
+      <details>
+        <summary>More settings</summary>
+        <label class="field"><span>Minimum-RTT interval (minutes)</span>
+          <select id="interval_minutes" name="interval_minutes"></select>
+          <small>Long series need a longer one</small></label>
+        <label class="field"><span>Change point threshold: <output id="cpt-value"></output></span>
+          <input id="change_point_threshold" name="change_point_threshold" type="range"
+                 min="0" max="1" step="0.05"></label>
+        <label class="field"><span>Latency jump threshold (ms): <output id="lat-value"></output></span>
+          <input id="latency_threshold" name="latency_threshold" type="range"
+                 min="0.1" max="10" step="0.1"></label>
+      </details>
+
+      <div class="actions">
+        <button id="analyze" type="submit" disabled>Analyze</button>
+        <button id="cancel" type="button" hidden>Stop</button>
+      </div>
+    </form>
+
+    <section id="results" class="results" aria-live="polite">
+      <div id="status" class="status" role="status">Loading…</div>
+      <div id="summary"></div>
+      <div id="details" hidden>
+        <img id="figure" class="figure" alt="">
+        <h3>Periods between change points</h3>
+        <div class="table-wrap"><table id="periods"></table></div>
+        <p class="note">
+          The time before the first comparison and after the last change point is not
+          classified. The jitter metric is the Kolmogorov-Smirnov statistic for the KS test,
+          and the change of the mean jitter dispersion (ms) otherwise.
+        </p>
+        <p id="downloads"></p>
+        <p>Same run on your computer:</p>
+        <pre><code id="command"></code></pre>
+        <details id="label-section">
+          <summary>Daily labels of this series</summary>
+          <p>
+            One label per UTC day, as the pipeline of
+            <a href="https://doi.org/10.1145/3230543.3230549">Dhamdhere et al. (SIGCOMM
+            2018)</a> assigned it. They are <strong>the output of another inference method, not
+            ground truth</strong>; a disagreement does not say which one is wrong.
+          </p>
+          <div class="table-wrap"><table id="labels"></table></div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p id="versions"></p>
+    <p>
+      <a href="https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt">Dataset</a> ·
+      <a href="https://estcarisimo.github.io/assets/pdf/papers/2022-pam-jitterbug.pdf">paper</a> ·
+      <a href="https://github.com/estcarisimo/jitterbug">source code</a> ·
+      <a href="https://estcarisimo.github.io/jitterbug/">documentation</a>
+    </p>
+    <p id="limits"></p>
+  </footer>
+  <noscript><p>This demo needs JavaScript and WebAssembly.</p></noscript>
+</body>
+</html>

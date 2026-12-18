@@ -144,6 +144,49 @@ jobs:
           --with-requirements huggingface/space/requirements.txt --with pytest
           python -m pytest tests/test_huggingface_space.py
 
+  space-static:
+    name: space-static (in-browser demo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # Node is preinstalled on the runner; the npm package is pinned in package.json.
+      - name: Install Pyodide for Node
+        run: npm install --prefix tests/space_static --no-package-lock --no-audit --no-fund
+
+      # The page's Python side with CPython at Pyodide's library versions, its NumPy port of
+      # bayesian-changepoint against the real package (CPU torch), then the page in Pyodide
+      # under Node, compared with the native CLI on the paper dataset with both detectors.
+      # Needs the network: Pyodide's CDN, PyPI and the dataset on Hugging Face.
+      - name: Test the static demo, natively and in Pyodide
+        env:
+          PYODIDE_CHECK: "1"
+        run: >-
+          uv run --no-project --python 3.12
+          --with-requirements tests/space_static/requirements.txt
+          python -m pytest tests/test_huggingface_space_static.py
+
+  space-static-wheel:
+    name: space-static (rebuild the ruptures wheel)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+
+      # The Space ships a binary wheel; this checks that the PyPI source gives the same bytes.
+      - name: Build the WebAssembly wheel of ruptures and compare it with the shipped one
+        run: |
+          tools/build_ruptures_wasm_wheel.sh "$RUNNER_TEMP/wheels"
+          cmp "$RUNNER_TEMP"/wheels/ruptures-*.whl huggingface/space-static/wheels/ruptures-*.whl
+
   build:
     name: build
     runs-on: ubuntu-latest

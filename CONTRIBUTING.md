@@ -160,6 +160,26 @@ uv run --no-project --python 3.12 --with-requirements huggingface/space/requirem
 After a release, update `jitterbug-inference` in `requirements.txt`. Deployment is manual,
 by the maintainer: upload the folder to the Space.
 
+`huggingface/space-static/` is the same demo as a static page, for a free static Space: it
+runs in the browser with Pyodide. Preview it with any file server, and run its tests natively
+or, with `PYODIDE_CHECK=1` (needs Node and the network), in Pyodide as well:
+
+```bash
+python -m http.server 8000 --directory huggingface/space-static   # then open localhost:8000
+npm install --prefix tests/space_static --no-package-lock
+PYODIDE_CHECK=1 uv run --no-project --python 3.12 \
+    --with-requirements tests/space_static/requirements.txt \
+    python -m pytest tests/test_huggingface_space_static.py
+```
+
+After a release, update the Jitterbug wheel URL in `worker.js`, the pins in
+`tests/space_static/requirements.txt` and the version in its README. A new Pyodide version
+needs a new `ruptures` wheel: set the versions in `tools/build_ruptures_wasm_wheel.sh` and run
+it. The page's `bcp` detector runs on `bcp_numpy/`, a NumPy port of what Jitterbug uses of
+`bayesian-changepoint`; run the tests with the `bcp` extra installed (as the `test-bcp` and
+`space-static` CI jobs do) to compare it with the real package. Its README lists the files to
+upload.
+
 ## Reporting issues
 
 Use the issue templates. For security problems follow `SECURITY.md` instead of opening

@@ -1,0 +1,72 @@
+:root {
+  --ink: #191919;
+  --muted: #5f6368;
+  --line: #e3e3e3;
+  --panel: #f7f7f8;
+  --accent: #257de0;
+  --congested: #dc3c3d;
+  color-scheme: light;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+}
+
+body { margin: 0 auto; max-width: 1400px; padding: 16px 24px 32px; }
+h1 { font-size: 1.6rem; margin: 8px 0; }
+h2 { font-size: 1.3rem; margin: 0 0 4px; }
+h3 { font-size: 1.05rem; margin: 20px 0 8px; }
+a { color: var(--accent); }
+code, pre { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 0.9em; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: 8px 12px; border-radius: 6px; }
+.note { color: var(--muted); font-size: 0.92rem; }
+/* A "Note" admonition. The page is light only (color-scheme above), but the box does not
+   depend on it: the tint is translucent and the text, title and link inherit the page's
+   color, so the box keeps its contrast on a dark background too (a dark-mode extension or
+   embedding). */
+.callout {
+  margin: 12px 0 20px; padding: 10px 16px; border-left: 4px solid var(--accent);
+  border-radius: 6px; background: rgba(37, 125, 224, 0.1);
+}
+.callout p { margin: 4px 0; }
+.callout-title { font-weight: 600; }
+.callout a { color: inherit; text-decoration: underline; }
+.callout code { background: rgba(127, 127, 127, 0.15); padding: 1px 4px; border-radius: 4px; }
+
+main { display: grid; grid-template-columns: minmax(280px, 1fr) 3fr; gap: 24px; align-items: start; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+.controls { background: var(--panel); border-radius: 10px; padding: 12px 16px; }
+fieldset { border: 0; margin: 0 0 12px; padding: 0; }
+legend { font-weight: 600; margin-bottom: 4px; }
+fieldset label { display: block; padding: 2px 0; }
+label.disabled { color: var(--muted); }
+.field { display: block; margin: 8px 0; }
+.field > span { display: block; font-weight: 600; margin-bottom: 2px; }
+.field small { color: var(--muted); }
+select, input[type="file"], input:not([type]), input[type="range"] { width: 100%; box-sizing: border-box; }
+select, input:not([type]) { padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: white; font: inherit; }
+details { margin: 8px 0; }
+summary { cursor: pointer; font-weight: 600; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+button { font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--accent); cursor: pointer; }
+#analyze { background: var(--accent); color: white; flex: 1; }
+#analyze:disabled { opacity: 0.5; cursor: progress; }
+#cancel { background: white; color: var(--accent); }
+
+.results { min-width: 0; }
+.status { color: var(--muted); margin-bottom: 8px; }
+.status.busy::before {
+  content: ""; display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.5em;
+  border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+  vertical-align: -0.1em; animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .status.busy::before { animation: none; } }
+.error { padding: 12px 16px; border-left: 4px solid var(--congested); background: var(--panel); }
+.figure { width: 100%; height: auto; border-radius: 8px; }
+.table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); }
+tr.congested td:first-child { color: var(--congested); font-weight: 600; }
+.download { display: inline-block; margin: 0 12px 8px 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+footer { margin-top: 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
