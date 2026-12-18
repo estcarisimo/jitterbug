@@ -451,6 +451,16 @@ def test_a_crash_is_recorded_and_scored_as_no_detection(
     output = tools.eval_runner.analyze_window({}, windows[0])
     assert output["error"] == "RuntimeError: detector exploded"
     assert output["change_points"] == [] and output["congested"] == []
+
+    class WithoutStageOutputs:
+        """An analyzer of another checkout that no longer exposes its stage outputs."""
+
+        def analyze_from_dataframe(self, frame: pd.DataFrame) -> Any:
+            return SimpleNamespace(inferences=[])
+
+    monkeypatch.setattr(tools.eval_runner, "JitterbugAnalyzer", lambda _: WithoutStageOutputs())
+    output = tools.eval_runner.analyze_window({}, windows[0])
+    assert output["error"].startswith("AttributeError")
     scored = tools.evaluate.score_config(windows, [output], tools.eval_data.label_map(labels), BIN)
     assert scored["failed_windows"] == 1
     assert scored["errors"][0]["series_id"] == "s001"

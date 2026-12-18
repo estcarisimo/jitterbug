@@ -81,12 +81,9 @@ def analyze_window(overrides: dict[str, Any], window: Window) -> dict[str, Any]:
     try:
         analyzer = JitterbugAnalyzer(build_config(overrides))
         result = analyzer.analyze_from_dataframe(window.frame())
-        minimum = getattr(analyzer, "min_rtt_data", None)
-        if minimum is not None:
-            record["bin_epochs"] = [float(epoch) for epoch in minimum.to_arrays()[0]]
-        record["change_points"] = [
-            float(point.epoch) for point in getattr(analyzer, "change_points", [])
-        ]
+        # Read directly: a checkout without these attributes must fail here, not look quiet.
+        record["bin_epochs"] = [float(epoch) for epoch in analyzer.min_rtt_data.to_arrays()[0]]
+        record["change_points"] = [float(point.epoch) for point in analyzer.change_points]
         record["periods"] = len(result.inferences)
         record["congested"] = [
             [float(inference.start_epoch), float(inference.end_epoch)]

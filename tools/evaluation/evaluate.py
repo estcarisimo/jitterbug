@@ -270,7 +270,12 @@ def run(
     bin_seconds = bin_minutes.pop() * 60
 
     dataset = data.ensure_dataset(data_folder, download)
-    rtt, labels = data.load_tables(data_folder)
+    try:
+        rtt, labels = data.load_tables(data_folder)
+    except ImportError as error:
+        raise typer.BadParameter(
+            f"reading the dataset needs the parquet extra (uv sync --extra parquet): {error}"
+        ) from error
     if quick and not series:
         series = quick_series(rtt, labels, bin_seconds, window_days)
     grid = dict(QUICK if quick else FULL)

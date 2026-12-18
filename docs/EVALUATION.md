@@ -80,7 +80,7 @@ detectors: it gets change point epochs, congested periods and labels.
 
 ### Analysis windows
 
-108 of the 115 series span 15 days (about 1,440 fifteen-minute bins). Six are longer, up
+109 of the 115 series span at most 15 days (about 1,440 fifteen-minute bins). Six are longer, up
 to 284 days (23,770 bins). The Bayesian detector needs time and memory quadratic in the
 number of bins ([Cost of the Bayesian detector](#cost-of-the-bayesian-detector)), so the
 harness cuts **every series into consecutive windows of 15 days** from its first sample
