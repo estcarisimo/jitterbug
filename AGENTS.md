@@ -67,6 +67,12 @@ huggingface/space-static/ the demo as a static page (free Space): index.html, ap
                          worker.js (Pyodide in a Web Worker), jitterbug_web/ (Python side),
                          bcp_numpy/ (NumPy port of the bcp detector's library), wheels/
                          (WebAssembly wheel of ruptures, from tools/build_ruptures_wasm_wheel.sh)
+tools/                   maintainer scripts (benchmarks, tables of the docs); tools/evaluation/ is
+                         the evaluation harness: evaluate.py (CLI: run, report), eval_scoring.py
+                         (pure scoring functions), eval_data.py (dataset, windows, hosts),
+                         eval_runner.py (the only module that imports jitterbug), eval_report.py,
+                         configs.yaml (named configurations), profile_bcp.py + profile_pyodide.mjs
+                         + eval_workload.py (runtime and memory of the Bayesian detector)
 docs/                    Markdown guides + API stubs, built into the MkDocs site (mkdocs.yml)
 ```
 
@@ -196,6 +202,15 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   page's Python side in Pyodide under Node and compares it with the native CLI on the paper
   dataset, with both detectors; it needs the network. The page shows what the worker
   returns with `textContent` only. Same rule as the Gradio Space: nobody deploys from CI.
+- `tools/evaluation/` measures; it never changes behavior. It reads the Hugging Face dataset
+  from a folder outside Git (downloaded at the revision of `manifest.json`) and uses the
+  public API only, so `evaluate.py run --jitterbug-src <checkout>/src` evaluates any
+  checkout. Every configuration is scored by the same functions (`eval_scoring.py`, tested
+  on hand-made cases in `tests/test_evaluation.py`); do not special-case a detector there.
+  The labels are another method's output, not ground truth: `docs/EVALUATION.md` says what
+  each measure can show, and its baseline table and profile are measurements of one commit
+  on one machine, so regenerate them (commands in that page) instead of editing numbers. A
+  PR that changes detection or inference quotes `evaluate.py report before.json after.json`.
 - Plotting is matplotlib only (`JitterbugPlotter`). The plotly dashboard and
   interactive modules were removed in 2.1; do not add plotly back without an explicit
   request for interactivity.

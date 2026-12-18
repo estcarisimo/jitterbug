@@ -172,6 +172,34 @@ jobs:
           --with-requirements tests/space_static/requirements.txt
           python -m pytest tests/test_huggingface_space_static.py
 
+  evaluation:
+    name: evaluation (quick, Hugging Face dataset)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies (CPU torch via the pytorch-cpu index)
+        run: uv sync --locked --extra bcp --extra parquet
+
+      # The harness of docs/EVALUATION.md on four series of the Hugging Face dataset, with
+      # both detectors: it checks that the harness still runs on this commit, and the tables
+      # are kept as an artifact. Quick-mode numbers are too few to compare configurations.
+      # Needs the network: the dataset is downloaded from Hugging Face at the pinned revision.
+      - name: Run the evaluation harness in quick mode
+        run: uv run python tools/evaluation/evaluate.py run --quick --label quick
+
+      - name: Upload the results
+        uses: actions/upload-artifact@v7
+        with:
+          name: evaluation-quick
+          path: evaluation-results/
+
   space-static-wheel:
     name: space-static (rebuild the ruptures wheel)
     runs-on: ubuntu-latest

@@ -42,6 +42,7 @@ nav:
   - Clustering mode: CLUSTERING_MODE.md
   - Runtime across releases: PERFORMANCE.md
   - Online mode: ONLINE_MODE.md
+  - Evaluation: EVALUATION.md
   - API reference:
       - Analyzer: api/analyzer.md
       - Configuration: api/config.md
