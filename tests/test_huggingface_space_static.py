@@ -722,7 +722,8 @@ def same_times(value: object) -> object:
 
 GOLDENS = {"bcp": BCP_GOLDEN, "ruptures": (22, 11)}
 """Periods and congested periods on the paper dataset with the release that `worker.js` pins,
-2.7.0, whose `bcp` standardizes its input (`bcp_standardize`)."""
+2.8.0, whose `bcp` standardizes its input (`bcp_standardize`) and reads the change point
+probabilities from `offline_changepoint_marginals`."""
 
 
 @pytest.mark.skipif(not os.environ.get("PYODIDE_CHECK"), reason="set PYODIDE_CHECK to run")

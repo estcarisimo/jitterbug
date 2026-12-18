@@ -289,8 +289,9 @@ noise and the same 15 ms episode of 4 hours every day, at a level of 55 ms (`hig
 Up to 2.7.0 the detector built the tables of `offline_changepoint_detection`; later
 releases call `offline_changepoint_marginals` and cost much less, see
 [Without the tables](#without-the-tables) below. The first table and the list after it
-describe the releases up to 2.7.0, and the `pyodide` back end still measures them, since it
-runs the release the demo pins (`pyodide-src` runs this checkout instead).
+describe the releases up to 2.7.0. The `pyodide` back end runs the release the demo pins,
+which was 2.7.0 for these measurements and is 2.8.0 now (`pyodide-src` runs this checkout
+instead).
 
 The numbers below are from one laptop-class machine (4 cores, 7.8 GB) that was running
 other jobs, at `e6db218`, before `bcp` standardized its input: with the standardized
@@ -364,7 +365,7 @@ time is quadratic whatever the data, and it keeps `4 n²` bytes between the two 
 Same machine, same workloads, standardized input (the default), at the commit that made
 the change; the machine was otherwise idle, so these are wall-clock seconds of the
 `detect` call, and memory is again what the call adds. The two workloads cost the same
-(within 5%), so each cell is their mean. `pyodide` is the release the demo pins (2.7.0,
+(within 5%), so each cell is their mean. `pyodide` is the release the demo pinned then (2.7.0,
 with the tables) for comparison:
 
 | bins (days at 15 min) | `torch` s | `numpy` s | `pyodide-src` s | `pyodide` (2.7.0) s | `torch` MB | `numpy` MB | `pyodide-src` MB | `pyodide` (2.7.0) MB |
@@ -400,5 +401,5 @@ What changes in the list above: the time no longer depends on whether `bcp` find
 the largest series within 1 GB is no longer set by the detector's tables (11,520 bins add
 less memory than 5,760, at 16 s); and at the demos' cap of 3,000 intervals the browser
 needs 1.2 s and 42 MB of heap for the detector instead of 25 s and 445 MB. The demos keep
-their cap, which `ruptures` needs as before, and they run 2.7.0 until they pin a later
-release. Not measured: series longer than 11,520 bins, a real browser tab, a GPU.
+their cap, which `ruptures` needs as before; they pin 2.8.0, the first release with this
+function. Not measured: series longer than 11,520 bins, a real browser tab, a GPU.

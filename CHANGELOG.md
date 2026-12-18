@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The two Hugging Face demos (`huggingface/space/`, `huggingface/space-static/`) run
+  Jitterbug 2.8.0, whose `bcp` detector calls `offline_changepoint_marginals`: the same
+  results (35 periods, 15 congested on the paper dataset) in less time and memory. The run
+  times in the two READMEs are measured again on the same 2-core laptop: at the demos'
+  limit of 3,000 intervals a `bcp` analysis takes 9 s and 0.35 GB of heap in the browser
+  (39 s and 0.72 GB with 2.7.0) and 6 s natively (35 s). The limits are unchanged, since
+  `ruptures` needs them as before. In `tools/evaluation/profile_bcp.py` the `pyodide` back
+  end, which runs the release the demo pins, now measures 2.8.0.
+
 ## [2.8.0] - 2026-12-18
 
 ### Changed

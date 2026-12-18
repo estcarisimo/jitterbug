@@ -3,7 +3,7 @@
 # has no wheel for 3.13. The pure-Python pins are those of worker.js. The real
 # bayesian-changepoint and PyTorch are native only: the Pyodide side runs the NumPy port, and
 # the test compares the two.
-jitterbug-inference==2.7.0
+jitterbug-inference==2.8.0
 ruptures==1.1.10
 pydantic-settings==2.16.4
 python-dotenv==1.2.4

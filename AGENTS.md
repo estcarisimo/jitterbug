@@ -198,15 +198,15 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   quadratic in the number of minimum-RTT intervals, so keep the caps of `demo/runner.py`
   when changing it. Nobody deploys from CI; do not create or push to a Space without the
   maintainer's explicit go-ahead.
-- `huggingface/space-static/` runs Jitterbug 2.7.0 in the browser (Pyodide 0.29.5, Python
+- `huggingface/space-static/` runs Jitterbug 2.8.0 in the browser (Pyodide 0.29.5, Python
   3.13) with the library versions of Pyodide's lock file, not the Gradio Space's pins. PyPI
   has no WebAssembly wheel of `ruptures`, so `wheels/` holds one built from the unchanged
   PyPI sdist by `tools/build_ruptures_wasm_wheel.sh`; never edit the wheel or vendor a
   rewritten `ruptures`, rebuild it (the `space-static-wheel` CI job checks the bytes).
   `bcp`, the page's default detector, runs on `bcp_numpy/`: a NumPy port of exactly what
   `BayesianChangePointDetector` calls in `bayesian-changepoint` 1.3.0
-  (`offline_changepoint_marginals`, and `offline_changepoint_detection` for the released
-  Jitterbug the page pins, up to 2.7.0; offline `StudentT`, `const_prior` with its float32 log),
+  (`offline_changepoint_marginals`, and `offline_changepoint_detection`, which Jitterbug
+  called up to 2.7.0; offline `StudentT`, `const_prior` with its float32 log),
   which the worker installs as `bayesian_changepoint_detection` because PyTorch does not run
   in Pyodide. It is not a silent substitute: the page names it, and its tests compare it with
   the real package (tight tolerance; identical periods and paper goldens). Change it only

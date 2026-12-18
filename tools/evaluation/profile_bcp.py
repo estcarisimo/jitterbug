@@ -11,7 +11,8 @@ Back ends, all through ``ChangePointDetector.detect`` (what ``jitterbug analyze`
   the released Jitterbug that ``worker.js`` pins); needs
   ``npm install --prefix tests/space_static`` and the network;
 - ``pyodide-src``: the same, with this checkout's ``jitterbug`` in place of the released one
-  (what the demo runs once it pins a release made from this checkout);
+  (what the demo runs once it pins a release made from this checkout; the same as
+  ``pyodide`` while the checkout's detector is the pinned release's);
 - ``ruptures``: the default detector, for reference.
 
 Every measurement runs in a fresh process, so its peak memory is its own.
@@ -50,12 +51,12 @@ LENGTHS = (500, 1440, 2880, 5760, 11520)
 TABLE_BYTES = 8
 """Bytes of one cell of an n x n float64 table, the unit the memory is reported in."""
 
-TABLES = {"torch": 0.6, "numpy": 0.6, "pyodide": 6.0, "pyodide-src": 0.6, "ruptures": 3.0}
+TABLES = {"torch": 0.6, "numpy": 0.6, "pyodide": 0.6, "pyodide-src": 0.6, "ruptures": 3.0}
 """
 Peak of each back end in n x n float64 tables, to skip a measurement that would not fit:
-about a half for ``offline_changepoint_marginals`` (less above 8,192 bins), about six for the
-table of ``offline_changepoint_detection`` that the released Jitterbug of ``pyodide`` still
-builds, about three for ruptures (rbf kernel).
+about a half for ``offline_changepoint_marginals`` (less above 8,192 bins), about three for
+ruptures (rbf kernel). Up to Jitterbug 2.7.0 the detector built the table of
+``offline_changepoint_detection``, about six.
 """
 
 app = typer.Typer(add_completion=False, pretty_exceptions_enable=False, no_args_is_help=True)

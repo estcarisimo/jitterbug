@@ -1,7 +1,7 @@
 # Python 3.12, as in the README header. Gradio itself is pinned there (`sdk_version`) and
 # installed by the Space; keep the two lines equal.
 gradio==6.33.1
-jitterbug-inference[bcp,parquet,visualization,zstd]==2.7.0
+jitterbug-inference[bcp,parquet,visualization,zstd]==2.8.0
 huggingface-hub==2.8.0
 
 # They decide the numbers, the speed or the configuration of an analysis. pydantic 2.12.5 is
