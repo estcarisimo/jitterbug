@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that dataset or an uploaded file with the released package and shows the change points,
   the congested periods and the dataset's daily labels.
 - `huggingface/space-static/`: the same demo as a static page for a free Hugging Face Space.
+  It is live at <https://huggingface.co/spaces/estcarisimo/jitterbug>, with a badge in the
+  README.
   Jitterbug 2.6.0 runs in the visitor's browser with Pyodide 0.29.5, in a Web Worker, with a
   WebAssembly wheel of `ruptures` built from its PyPI source
   (`tools/build_ruptures_wasm_wheel.sh`, reproducible byte for byte). Its default detector

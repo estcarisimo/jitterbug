@@ -6,7 +6,7 @@ colorTo: red
 sdk: static
 app_file: index.html
 license: mit
-short_description: Infer network congestion from RTT time series, in the browser
+short_description: Infer network congestion from RTT series, in the browser
 datasets:
   - estcarisimo/jitterbug-tslp-rtt
 tags:
