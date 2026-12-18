@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `huggingface/space/`: a Gradio demo for a Hugging Face Space. It analyzes a series of
   that dataset or an uploaded file with the released package and shows the change points,
   the congested periods and the dataset's daily labels.
+- `huggingface/space-static/`: the same demo as a static page for a free Hugging Face Space.
+  Jitterbug 2.6.0 runs in the visitor's browser with Pyodide 0.29.5, in a Web Worker, with a
+  WebAssembly wheel of `ruptures` built from its PyPI source
+  (`tools/build_ruptures_wasm_wheel.sh`, reproducible byte for byte). Only the `ruptures`
+  detector is offered (`bcp` needs PyTorch); a dataset series is read with HTTP range
+  requests. On the paper dataset its results equal native Jitterbug's, which the new
+  `space-static` CI job checks.
 
 ### Changed
 

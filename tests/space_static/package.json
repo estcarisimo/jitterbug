@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Runs the static Space's Python side in Pyodide under Node (pyodide_check.mjs).",
+  "type": "module",
+  "dependencies": {
+    "pyodide": "0.29.5"
+  }
+}

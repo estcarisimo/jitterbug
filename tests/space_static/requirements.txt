@@ -1,0 +1,16 @@
+# Native environment of the `space-static` CI job: the released Jitterbug and the library
+# versions of Pyodide 0.29.5 (its pyodide-lock.json), on CPython 3.12, since matplotlib 3.8.4
+# has no wheel for 3.13. The pure-Python pins are those of worker.js.
+jitterbug-inference==2.6.0
+ruptures==1.1.10
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+numpy==2.2.5
+pandas==2.3.3
+scipy==1.14.1
+pydantic==2.12.5
+pyyaml==6.0.2
+pyarrow==22.0.0
+matplotlib==3.8.4
+zstandard==0.23.0
+pytest
