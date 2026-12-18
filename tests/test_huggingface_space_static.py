@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
 import numpy as np
@@ -217,6 +218,63 @@ def test_page_links_the_paper_and_the_dataset() -> None:
     assert f"https://huggingface.co/datasets/{dataset.DATASET_REPO_ID}" in page
     for asset in re.findall(r'(?:src|href)="([\w./-]+\.(?:js|css))"', page):
         assert (SPACE / asset).is_file(), asset
+
+
+class _Notice(HTMLParser):
+    """The text, links and ancestors of the page's ``#bcp-notice`` element."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stack: list[tuple[str, dict[str, str | None]]] = []
+        self.ancestors: list[str] | None = None
+        self.depth = 0
+        self.text: list[str] = []
+        self.links: list[str] = []
+        self.attributes: dict[str, str | None] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if self.depth:
+            self.depth += 1
+            if tag == "a":
+                self.links.append(attributes.get("href") or "")
+        elif attributes.get("id") == "bcp-notice":
+            self.ancestors = [t for t, _ in self.stack]
+            self.attributes = attributes | {"tag": tag}
+            self.depth = 1
+        if tag not in {"meta", "link", "input", "br"}:
+            self.stack.append((tag, attributes))
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.stack:
+            self.stack.pop()
+        if self.depth:
+            self.depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self.depth:
+            self.text.append(data)
+
+
+def test_page_shows_the_bcp_notice_near_the_top() -> None:
+    notice = _Notice()
+    notice.feed((SPACE / "index.html").read_text())
+    assert notice.ancestors == ["html", "body", "header"]
+    assert notice.attributes["role"] == "note"
+    assert "hidden" not in notice.attributes and "callout" in notice.attributes["class"]
+    text = " ".join(" ".join(notice.text).split())
+    for words in (
+        "Jitterbug recommends the Bayesian change point detector (bcp)",
+        "PyTorch, which is not available in the browser",
+        "NumPy port",
+        "checked against the reference",
+        'pip install "jitterbug-inference[bcp]"',
+    ):
+        assert words in text
+    assert notice.links == ["https://pypi.org/project/bayesian-changepoint/"]
+    # Always visible: nothing on the page closes or rewrites it.
+    assert "bcp-notice" not in (SPACE / "app.js").read_text()
+    assert ".callout" in (SPACE / "style.css").read_text()
 
 
 def test_page_shows_worker_output_as_text_only() -> None:

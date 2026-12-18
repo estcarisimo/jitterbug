@@ -42,8 +42,8 @@ through the package [`bayesian-changepoint`](https://pypi.org/project/bayesian-c
 `bcp_numpy/`, a NumPy and SciPy port of the three parts of it that Jitterbug uses
 (`offline_changepoint_detection`, the `StudentT` likelihood and `const_prior`: the same
 algorithm, signatures and float32 prior), and installs it in the browser under the package's
-import name. The released Jitterbug then runs `algorithm: bcp` unchanged. The page and its
-footer say that the Bayesian step runs on the port. `bcp_numpy/LICENSE` is the original's MIT
+import name. The released Jitterbug then runs `algorithm: bcp` unchanged. A note at the top of
+the page, always shown, says that the Bayesian step runs on the port, and the footer names it. `bcp_numpy/LICENSE` is the original's MIT
 license.
 
 The tests compare the port with the real package (`tests/test_huggingface_space_static.py`, in

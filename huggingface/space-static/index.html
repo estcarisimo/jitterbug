@@ -23,6 +23,18 @@
       (<a href="https://pyodide.org/">Pyodide</a>): no server sees your file. The first visit
       downloads about 60 MB, which the browser then keeps.
     </p>
+    <aside class="callout" id="bcp-notice" role="note" aria-labelledby="bcp-notice-title">
+      <p class="callout-title" id="bcp-notice-title">Note: Bayesian change points in the browser</p>
+      <p>
+        Jitterbug recommends the Bayesian change point detector (bcp). Its reference
+        implementation, the
+        <a href="https://pypi.org/project/bayesian-changepoint/">bayesian-changepoint</a>
+        package, runs on PyTorch, which is not available in the browser, so here the Bayesian
+        step runs on a NumPy port of it, checked against the reference. For the reference
+        implementation, install Jitterbug on your computer:
+        <code>pip install "jitterbug-inference[bcp]"</code>.
+      </p>
+    </aside>
   </header>
 
   <main>
@@ -72,11 +84,7 @@
         <legend>Change point detector</legend>
       </fieldset>
       <p class="note" id="detector-note">
-        In the browser, bcp runs on a NumPy port of the offline detector of
-        <a href="https://pypi.org/project/bayesian-changepoint/">bayesian-changepoint</a>
-        1.2.2, because that package needs PyTorch, which does not run here. The port gives
-        the same change points (the tests compare the two). On your computer,
-        <code>pip install "jitterbug-inference[bcp]"</code> runs the real package.
+        Here bcp runs on the NumPy port of bayesian-changepoint 1.2.2 (see the note above).
       </p>
       <fieldset id="methods">
         <legend>Jitter method</legend>
