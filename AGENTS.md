@@ -122,6 +122,19 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   experimental `torch`, `rbeast` and `adtk` detectors were removed in 2.1; do not
   reintroduce silent fallbacks. `get_available_algorithms()` checks with
   `importlib.util.find_spec`, so it only lists what can run.
+- The `bcp` detector runs on the standardized minimum RTT by default
+  (`change_point_detection.bcp_standardize`; `robust_location_scale` in
+  `detection/algorithms.py`: median, and the MAD of the first differences as noise scale),
+  because the library's `StudentT()` prior is fixed at `mu0 = 0` and unit scale and misses
+  changes on raw milliseconds at high baselines. It is an empirical prior on the same model:
+  do not change the library, and keep the transformation on the detector's input only
+  (epochs, magnitudes and results stay in the data's units). Changing the estimator moves
+  the BCP goldens (35 periods / 15 congested offline, `TestSlidingWindowReplay`; 28 / 14 is
+  pinned for `bcp_standardize: false`), the invariance tests in
+  `tests/test_change_point_algorithms.py` and the numbers quoted in `CHANGELOG.md`,
+  `docs/ONLINE_MODE.md` and the example READMEs. The Hugging Face demos pin a released
+  package: they show the new results only after their pins move to a release that has the
+  option (their tests name the goldens of both).
 - Two analysis modes: `sequential` (default, the paper's method; its results are pinned)
   and `clustering` (`clustering` extra, scikit-learn imported lazily). Changing the
   default mode or the clustering defaults changes golden values in

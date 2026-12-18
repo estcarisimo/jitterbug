@@ -101,14 +101,29 @@ class TestBayesianKSTest:
         return _run("bcp", "ks_test")
 
     def test_golden(self, bcp_ks: CongestionInferenceResult) -> None:
-        assert len(bcp_ks.inferences) == 28
-        assert len(_congested(bcp_ks)) == 14
+        # 28 / 14 up to 2.6, when the detector ran on the raw series (`test_raw_input_golden`).
+        assert len(bcp_ks.inferences) == 35
+        assert len(_congested(bcp_ks)) == 15
 
     def test_agrees_with_paper(self, bcp_ks: CongestionInferenceResult) -> None:
         recovered, total, spurious = _agreement(bcp_ks, "ks_test")
         assert total == 15
         assert recovered >= 14
-        assert spurious == 0
+        # The hour before the episode of December 3 (11:00 to 12:00), when the minimum RTT is
+        # already 2 to 3 ms above the baseline: a congested period of its own next to the
+        # episode, a quarter of it inside the reference episode, which starts at 11:45.
+        assert spurious == 1
+
+    def test_raw_input_golden(self) -> None:
+        """`bcp_standardize: false` reproduces the results of 2.6 and earlier."""
+        config = JitterbugConfig()
+        config.change_point_detection.algorithm = "bcp"  # type: ignore[assignment]
+        config.change_point_detection.bcp_standardize = False
+        config.jitter_analysis.method = "ks_test"  # type: ignore[assignment]
+        raw = JitterbugAnalyzer(config).analyze_from_file(RAW_CSV)
+        assert len(raw.inferences) == 28
+        assert len(_congested(raw)) == 14
+        assert _agreement(raw, "ks_test") == (14, 15, 0)
 
 
 @pytest.mark.slow
@@ -382,25 +397,30 @@ class TestSlidingWindowReplay:
         return score(events, REFERENCE["ks_test"])
 
     def test_golden(self, summary: dict) -> None:
-        assert summary["change_points"] == 32
-        assert summary["periods"] == 30
+        # With the raw detector input of 2.6 and earlier: 32, 30, 15, 30 and 1.
+        assert summary["change_points"] == 39
+        assert summary["periods"] == 36
         assert summary["congested"] == 15
-        assert summary["provisional_pairs"] == 30
-        assert summary["provisional_flips"] == 1
+        assert summary["provisional_pairs"] == 36
+        assert summary["provisional_flips"] == 3
 
     def test_agrees_with_paper(self, summary: dict) -> None:
         assert summary["recovered"] >= 14
-        # One 1.75 h period next to a real congestion episode, where the detector moved
-        # the boundary by two bins between reruns and the emitted one stood.
+        # The hour before the episode of December 3, as in the offline run
+        # (`TestBayesianKSTest.test_agrees_with_paper`).
         assert summary["spurious"] == 1
-        assert summary["boundaries_within_30min"] == 30
+        # 30 of 30 with the raw input. The two missing are the ends of the episodes of
+        # December 6 (the reference ends it at 17:30; here it is one period until 19:00, with
+        # the raw input it was split at 17:15) and December 8 (20:00 for 19:30).
+        assert summary["boundaries_within_30min"] == 28
 
     def test_detection_delays_are_bounded_by_the_cadence(self, summary: dict) -> None:
-        # Reruns every 4 bins (1 h) and two stable runs: 2 h median onset delay.
+        # Reruns every 4 bins (1 h) and two stable runs: 2 h median delays. With the raw
+        # input the returns were slower: 225, 180 and 360 min for the last three.
         assert_allclose(summary["onset_delay_min_median"], 120.0, atol=0.1)
-        assert_allclose(summary["onset_delay_min_max"], 225.0, atol=0.1)
-        assert_allclose(summary["return_delay_min_median"], 180.0, atol=0.1)
-        assert_allclose(summary["return_delay_min_max"], 360.0, atol=0.1)
+        assert_allclose(summary["onset_delay_min_max"], 135.0, atol=0.1)
+        assert_allclose(summary["return_delay_min_median"], 120.0, atol=0.1)
+        assert_allclose(summary["return_delay_min_max"], 150.0, atol=0.1)
 
     def test_events_are_consistent(self, events: list) -> None:
         """Change points in time order; finals a contiguous chain over emitted change points."""
@@ -410,7 +430,13 @@ class TestSlidingWindowReplay:
         for earlier, later in zip(finals, finals[1:], strict=False):
             assert earlier.end_epoch == later.start_epoch
         assert all(e.start_epoch in cps and e.end_epoch in cps for e in finals)
-        assert all(e.n_prev > 0 and e.n_curr > 0 for e in finals)
+        assert all(e.n_curr > 0 for e in finals)
+        # A final verdict that waited until the window had moved past the period before it
+        # counts no observations there. One here, the period that starts on December 11 at
+        # 19:00: the detector also reports a change point at 19:30, which the back end takes
+        # for the same boundary, so no offline period ends where the emitted one does until
+        # the window has left it behind. None with the raw detector input.
+        assert [e.n_prev > 0 for e in finals].count(False) == 1
 
 
 @pytest.mark.skipif(

@@ -64,12 +64,37 @@ change_point_detection:
   algorithm: "bcp"
   threshold: 0.25
   min_time_elapsed: 1800
+  bcp_standardize: true   # default; false = raw input, as in 2.6 and earlier
 ```
 
 **CLI Usage**:
 ```bash
 jitterbug analyze data.csv --algorithm bcp --threshold 0.25
 ```
+
+**Input standardization (`bcp_standardize`)**: the detector's model is a Normal likelihood
+with a fixed Normal-Gamma prior on each segment (`mu0 = 0`, `kappa0 = alpha0 = beta0 = 1`):
+it expects segment means near 0 and a noise variance near 1. Fed raw minimum RTT, what it
+detects depends on the baseline level and on the unit, not on the size of a change relative
+to the noise: a 5-sigma step that it finds on a 5 ms baseline it misses on a 50 ms one, and
+the same series in seconds gives almost no change points. Releases after 2.6 therefore run the detector
+on `(x - median) / scale`, where `scale` is a robust estimate of the noise around the
+current level: `1.4826 * MAD(first differences) / sqrt(2)`, which congestion episodes do not
+inflate as they inflate the standard deviation (fallbacks for quantized and constant
+series: the MAD of the series, its standard deviation, then 1). For this model the
+transformation is exactly an empirical-Bayes choice of the prior's location and scale
+(`mu0 = median`, `beta0 = scale²`) on the original series. Adding a constant to the series or
+changing its unit leaves the change points unchanged; change point times, jump magnitudes
+and everything else in the results stay in the units of the data. `bcp_standardize: false`
+restores the raw input; results of 2.6 and earlier are reproduced with it.
+
+The standardization itself costs under a millisecond, but the detector's run time depends
+on the data and it now finds about three times as many change points: on 157 windows of 15
+days (about 1,400 bins each) of the
+[`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
+dataset the detection stage takes 2.4 times the CPU time of the raw input (median 2.8 s to
+6.8 s, largest 6.8 s to 14.7 s, on a 4-core laptop). Peak memory is the same (about 100 MiB
+above the rest of the process at 1,440 bins).
 
 ## 🎯 Algorithm Selection Matrix
 
@@ -105,6 +130,8 @@ jitterbug analyze data.csv --algorithm bcp --threshold 0.25
 #### BCP Parameters
 - **threshold**: Detection sensitivity (0.01-0.5, default: 0.25)
 - **min_time_elapsed**: Minimum time between change points (seconds)
+- **bcp_standardize**: Standardize the detector's input with its median and a robust
+  noise scale (default: `true`); `false` feeds it the raw minimum RTT
 
 ## 📈 Use Case Recommendations
 

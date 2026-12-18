@@ -28,4 +28,7 @@ These visualizations demonstrate the effectiveness of different change point det
 - **BCP**: the Bayesian detector evaluated in the PAM 2022 paper
 - **Ruptures**: fast, no optional dependency, the default
 
-All visualizations use the same example dataset for fair comparison.
+All visualizations use the same example dataset for fair comparison. The BCP files were
+generated with Jitterbug 2.6, whose Bayesian detector ran on the raw minimum RTT
+(`change_point_detection.bcp_standardize: false` in later releases, which by default give
+35 periods and 15 congested on this dataset).

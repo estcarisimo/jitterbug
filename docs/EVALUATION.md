@@ -190,10 +190,11 @@ series without a single change point; the JSON lists them, and those among them 
 
 ## Baseline
 
-Measured on `main` at `e6db218` (Jitterbug 2.6.0, `bayesian-changepoint` 1.2.2, `ruptures`
-1.1.10, Python 3.12), dataset `v1.0.0`: 115 series in 157 windows, 919 `congestion` and 472
-`no_congestion` days scored (four `congestion` days fall outside the windows). These
-are measurements of one commit; regenerate them with the command of
+Measured at `98378ea`, the change that made the standardized input the default of `bcp`
+(`change_point_detection.bcp_standardize`; Jitterbug 2.6.0, `bayesian-changepoint` 1.2.2,
+`ruptures` 1.1.10, Python 3.12), dataset `v1.0.0`: 115 series in 157 windows, 919
+`congestion` and 472 `no_congestion` days scored (four `congestion` days fall outside the
+windows). These are measurements of one commit; regenerate them with the command of
 [Running it](#running-it) instead of editing them.
 
 ```bash
@@ -204,62 +205,68 @@ uv run python tools/evaluation/evaluate.py run --label main
 
 | configuration | final P | final R | final F1 | final quiet flagged | CP R | CP quiet flagged | CP / series-day | CP / quiet day | series with 0 CP |
 |---|---|---|---|---|---|---|---|---|---|
-| bcp | 0.943 | 0.595 | 0.730 | 0.070 | 0.689 | 0.087 | 0.97 | 0.18 | 8 of 115 |
-| bcp-ks | 0.973 | 0.465 | 0.629 | 0.025 | 0.689 | 0.087 | 0.97 | 0.18 | 8 of 115 |
+| bcp | 0.922 | 0.890 | 0.906 | 0.146 | 0.973 | 0.206 | 2.81 | 0.67 | 0 of 115 |
+| bcp-ks | 0.953 | 0.503 | 0.658 | 0.049 | 0.973 | 0.206 | 2.81 | 0.67 | 0 of 115 |
 | ruptures | 0.914 | 0.610 | 0.732 | 0.112 | 0.679 | 0.280 | 0.86 | 0.42 | 4 of 115 |
 | ruptures-ks | 0.945 | 0.428 | 0.589 | 0.049 | 0.679 | 0.280 | 0.86 | 0.42 | 4 of 115 |
 
 | configuration | uncorrelated: final | uncorrelated: CP | near side: final | near side: CP | final R weighted by intervals |
 |---|---|---|---|---|---|
-| bcp | 0.419 | 0.575 | 0.193 | 0.404 | 0.649 |
-| bcp-ks | 0.165 | 0.575 | 0.105 | 0.404 | 0.522 |
+| bcp | 0.765 | 0.922 | 0.526 | 0.947 | 0.941 |
+| bcp-ks | 0.239 | 0.922 | 0.368 | 0.947 | 0.558 |
 | ruptures | 0.312 | 0.382 | 0.439 | 0.772 | 0.747 |
 | ruptures-ks | 0.207 | 0.382 | 0.211 | 0.772 | 0.502 |
 
-- With the default jitter method the two detectors end at the same F1 (0.730 and 0.732)
-  by different routes: `ruptures` reports a change point on 28% of the quiet days and `bcp`
-  on 9%, and the final inference flags 11.2% and 7.0% of them.
-- Every configuration's final inference leaves at least four TSLP `congestion` days in ten
-  unflagged, and for both detectors three in ten hold no change point at all.
-- `bcp` reports nothing in 8 series (`s003`, `s016`, `s022`, `s029`, `s035`, `s061`,
-  `s076`, `s089`), six of which have `congestion` days (all but `s016` and `s035`);
-  `ruptures` reports nothing in 4 (`s042`, `s060`, `s086`, `s093`), one of which has
-  `congestion` days (`s086`).
-- The KS test is the stricter jitter method with both detectors: it loses 13 to 18 points
-  of final R and flags half as many quiet days or fewer.
+- With the default jitter method `bcp` flags 89% of the TSLP `congestion` days and
+  `ruptures` 61% (F1 0.906 and 0.732). `bcp` reports a change point on 21% of the quiet
+  days and `ruptures` on 28%, and the final inference flags 14.6% and 11.2% of them.
+- `bcp` leaves one TSLP `congestion` day in nine unflagged, and 3% of them hold no change
+  point; `ruptures` leaves four in ten unflagged, and three in ten hold no change point.
+- `bcp` reports a change point in every series; `ruptures` reports nothing in 4 (`s042`,
+  `s060`, `s086`, `s093`), one of which has `congestion` days (`s086`).
+- `bcp` reports 2.81 change points per series-day, three times as many as `ruptures`, and
+  its final inference flags 77% of the `uncorrelated` days (`ruptures`: 31%). Those days
+  are left out of the scores because TSLP itself does not decide on them.
+- The KS test is the stricter jitter method with both detectors: it loses 39 points of
+  final R with `bcp` and 18 with `ruptures`, and flags a third (`bcp`) or less than half
+  (`ruptures`) as many quiet days.
+- With the raw input (`bcp_standardize: false`, the behavior up to 2.6.0; measured at
+  `9691005`) the `bcp` row was 0.943, 0.595, 0.730, 0.070, 0.689, 0.087, 0.97, 0.18, with
+  no change point in 8 series, and the `bcp-ks` row 0.973, 0.465, 0.629, 0.025.
 
 ### Planted changes
 
 40 hosts, median level 54.8 ms, median noise σ 0.85 ms. Without a planted
-change `bcp` reports 0.00 change points per day on these hosts and `ruptures` 0.46. The
+change `bcp` reports 0.33 change points per day on these hosts and `ruptures` 0.46. The
 jitter method does not affect this measure, so `bcp-ks` and `ruptures-ks` repeat the rows.
 Probability of a change point at the rise, within 2 bins:
 
 | shape | configuration | 2σ | 3σ | 5σ | 8σ | 12σ | 20σ |
 |---|---|---|---|---|---|---|---|
-| step | bcp | 0.10 | 0.19 | 0.33 | 0.55 | 0.80 | 0.97 |
+| step | bcp | 0.91 | 0.97 | 1.00 | 1.00 | 1.00 | 1.00 |
 | step | ruptures | 0.85 | 0.92 | 1.00 | 1.00 | 1.00 | 1.00 |
-| boxcar, 4 bins (1 h) | bcp | 0.00 | 0.00 | 0.00 | 0.09 | 0.20 | 0.29 |
+| boxcar, 4 bins (1 h) | bcp | 0.07 | 0.37 | 0.94 | 0.99 | 1.00 | 1.00 |
 | boxcar, 4 bins (1 h) | ruptures | 0.04 | 0.10 | 0.09 | 0.12 | 0.07 | 0.07 |
-| boxcar, 16 bins (4 h) | bcp | 0.00 | 0.00 | 0.12 | 0.17 | 0.30 | 0.55 |
+| boxcar, 16 bins (4 h) | bcp | 0.75 | 0.93 | 0.99 | 1.00 | 1.00 | 1.00 |
 | boxcar, 16 bins (4 h) | ruptures | 0.79 | 0.97 | 1.00 | 0.99 | 0.99 | 1.00 |
 
 | shape | configuration | 1 ms | 2 ms | 5 ms | 10 ms | 15 ms | 20 ms |
 |---|---|---|---|---|---|---|---|
-| step | bcp | 0.00 | 0.07 | 0.30 | 0.94 | 1.00 | 1.00 |
+| step | bcp | 0.45 | 0.94 | 1.00 | 1.00 | 1.00 | 1.00 |
 | step | ruptures | 0.58 | 0.88 | 0.99 | 1.00 | 1.00 | 1.00 |
-| boxcar, 4 bins (1 h) | bcp | 0.00 | 0.00 | 0.01 | 0.14 | 0.28 | 0.31 |
+| boxcar, 4 bins (1 h) | bcp | 0.04 | 0.26 | 0.84 | 1.00 | 1.00 | 0.99 |
 | boxcar, 4 bins (1 h) | ruptures | 0.04 | 0.07 | 0.18 | 0.11 | 0.11 | 0.15 |
-| boxcar, 16 bins (4 h) | bcp | 0.00 | 0.00 | 0.10 | 0.29 | 0.40 | 0.78 |
+| boxcar, 16 bins (4 h) | bcp | 0.20 | 0.70 | 0.97 | 1.00 | 1.00 | 1.00 |
 | boxcar, 16 bins (4 h) | ruptures | 0.40 | 0.81 | 0.95 | 1.00 | 0.99 | 1.00 |
 
-- `bcp` needs a step of about 12σ (10 ms on these hosts) to report it four times in five,
-  and misses most 4-hour episodes below 20σ; a 5σ change, plain to the eye, is reported
-  once in three as a step and once in eight as a 4-hour episode.
-- `ruptures` reports steps and 4-hour episodes from 2σ to 3σ up, at the price of the
-  change points it reports on the same hosts without any planted change.
-- Neither detector reports the rise of a 1-hour episode more than about one time in three,
-  whatever its height.
+- `bcp` reports steps and 4-hour episodes from 2σ to 3σ up, as `ruptures` does, and it
+  alone reports 1-hour episodes: more than nine times in ten from 5σ. It now reports
+  change points on these hosts without any planted change too (0.33 per day).
+- `ruptures` does not report the rise of a 1-hour episode more than about one time in
+  five, whatever its height.
+- With the raw input (measured at `9691005`) `bcp` reported no change point on these hosts
+  without a planted change, a 5σ step once in three and a 5σ 4-hour episode once in eight,
+  and it needed a step of about 12σ (10 ms) to report it four times in five.
 
 ## Cost of the Bayesian detector
 
@@ -277,11 +284,14 @@ The back ends are `torch` (`bayesian-changepoint`, PyTorch on CPU, one thread: w
 under CPython), `pyodide` (the same port in Pyodide under Node, the environment of the
 static demo) and `ruptures`. Two synthetic workloads (`eval_workload.py`) have the same
 noise and the same 15 ms episode of 4 hours every day, at a level of 55 ms (`high-level`:
-`bcp` reports nothing) and of 1 ms (`low-level`: `bcp` reports every edge).
+`bcp` on the raw input reports nothing) and of 1 ms (`low-level`: `bcp` reports every edge).
 
 The numbers below are from one laptop-class machine (4 cores, 7.8 GB) that was running
-other jobs, at `e6db218`. Wall time was unreliable there, so the table gives CPU seconds
-of the process; even those are inflated where the machine was swapping (the CPython rows
+other jobs, at `e6db218`, before `bcp` standardized its input: with the standardized
+input (the default since) the level no longer matters, `bcp` reports every edge in both
+workloads, and the `high-level` rows of `torch` cost what the `low-level` rows do (6.9 and
+5.8 CPU seconds at 1,440 bins at `98378ea`). Wall time was unreliable there, so the table
+gives CPU seconds of the process; even those are inflated where the machine was swapping (the CPython rows
 at 5,760 bins). Memory is what the call adds to the process: growth of the peak address
 space natively, growth of the WebAssembly heap in Pyodide (which grows in steps, so those
 values are upper estimates). Read them as orders of magnitude and regenerate them on a

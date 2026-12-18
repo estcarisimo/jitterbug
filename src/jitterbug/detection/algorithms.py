@@ -12,6 +12,59 @@ from ..models import ChangePoint, ChangePointDetectionConfig, MinimumRTTDataset
 
 logger = logging.getLogger(__name__)
 
+_MAD_TO_SIGMA = 1.4826
+"""Factor that turns a median absolute deviation into the standard deviation of a Gaussian."""
+
+
+def robust_location_scale(values: np.ndarray) -> tuple[float, float]:
+    """
+    Robust center and noise scale of a minimum-RTT series.
+
+    The center is the median. The scale estimates the standard deviation of the noise
+    around the current level, not the spread of the whole series, which congestion
+    episodes inflate: it is the median absolute deviation (MAD) of the first differences,
+    scaled to a Gaussian standard deviation (``1.4826 * MAD(diff) / sqrt(2)``). A level
+    shift changes one difference only, so episodes of any height and length leave it
+    almost untouched.
+
+    Degenerate cases fall back in order: when more than half of the differences are equal
+    (quantized or mostly constant series) the MAD of the differences is zero and the MAD of
+    the series is used; when that is zero too, its standard deviation; a constant series,
+    a series of fewer than two points or one with non-finite values gets scale 1, which
+    leaves it only centered.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        One-dimensional series.
+
+    Returns
+    -------
+    tuple[float, float]
+        ``(center, scale)``, with ``scale > 0``.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    if values.size == 0 or not np.all(np.isfinite(values)):
+        return 0.0, 1.0
+    center = float(np.median(values))
+    if values.size < 2:
+        return center, 1.0
+    differences = np.diff(values)
+    candidates = (
+        _MAD_TO_SIGMA * _mad(differences) / np.sqrt(2.0),
+        _MAD_TO_SIGMA * _mad(values),
+        float(np.std(values)),
+    )
+    for scale in candidates:
+        if np.isfinite(scale) and scale > 0:
+            return center, float(scale)
+    return center, 1.0
+
+
+def _mad(values: np.ndarray) -> float:
+    """Median absolute deviation from the median."""
+    return float(np.median(np.abs(values - np.median(values))))
+
 
 class BaseChangePointDetector(ABC):
     """
@@ -227,8 +280,21 @@ class BayesianChangePointDetector(BaseChangePointDetector):
     """
     Change point detection using Bayesian methods.
 
-    This is a modernized version of the original BCP implementation
-    with improved error handling and configuration.
+    Offline Bayesian change point detection (Fearnhead 2006) with a constant prior on
+    segment lengths and a Normal likelihood with a conjugate Normal-Gamma prior on each
+    segment's mean and precision (Student's t marginal), from ``bayesian-changepoint``.
+
+    That prior is fixed (``mu0 = 0``, ``kappa0 = alpha0 = beta0 = 1``): it expects segment
+    means near 0 and a noise variance near 1. On raw minimum RTT in milliseconds, a segment
+    at 50 ms is far from what the prior expects, splitting it in two means paying that cost
+    twice, and what the detector sees depends on the baseline level and on the unit instead
+    of on the size of a change relative to the noise. So, by default
+    (``bcp_standardize``), the detector runs on ``(x - center) / scale`` with the robust
+    center and noise scale of :func:`robust_location_scale`. For this model that is exactly
+    an empirical-Bayes choice of the prior's location and scale on the original series
+    (``mu0 = center``, ``beta0 = scale**2``, the rest unchanged): the two posteriors over
+    segmentations are identical. Only the detector's input is transformed; change point
+    times and everything computed from them stay in the units of the data.
     """
 
     def __init__(self, config: ChangePointDetectionConfig):
@@ -288,8 +354,13 @@ class BayesianChangePointDetector(BaseChangePointDetector):
             # is visible (MPS on Apple Silicon), which is an order of magnitude slower than
             # CPU for series of this size, so the device is explicit.
             device = self.config.bcp_device
+            signal = rtt_values
+            if self.config.bcp_standardize:
+                center, scale = robust_location_scale(rtt_values)
+                signal = (rtt_values - center) / scale
+                logger.debug("BCP input standardized: center=%.6g, scale=%.6g", center, scale)
             _Q, _P, Pcp = self.offline_changepoint_detection(
-                rtt_values,
+                signal,
                 prior_function,
                 self.offline_likelihoods.StudentT(device=device),
                 device=device,

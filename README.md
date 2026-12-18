@@ -254,6 +254,7 @@ change_point_detection:
   min_time_elapsed: 1800       # seconds between change points
   ruptures_model: rbf
   ruptures_penalty: 10.0
+  bcp_standardize: true        # bcp: median and robust noise scale; false = raw input (<= 2.6)
 
 jitter_analysis:
   method: jitter_dispersion    # jitter_dispersion | ks_test
@@ -402,7 +403,7 @@ uv pip install dist/*.whl
 └─────────────┴─────────────┴──────────┴────────────┴────────────┴─────────────┘
 ```
 
-The dataset shows the daily congestion episodes the paper analyzes. With the Bayesian detector and the KS test (`--algorithm bcp --method ks_test`) the output matches the reference in `examples/network_analysis/expected_results/`:
+The dataset shows the daily congestion episodes the paper analyzes. With the Bayesian detector and the KS test (`--algorithm bcp --method ks_test`) the output recovers 14 of the 15 congested periods of the reference in `examples/network_analysis/expected_results/` (the figure was made with the detector input of 2.6, `bcp_standardize: false`):
 
 ![BCP + KS test on the PAM 2022 dataset](https://raw.githubusercontent.com/estcarisimo/jitterbug/main/examples/network_analysis/plots/bcp_congestion_analysis.png)
 

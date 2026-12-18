@@ -187,12 +187,19 @@ metric of `tests/test_paper_regression.py` against the paper's KS reference:
 
 | | Offline pipeline (BCP + KS) | Offline pipeline on growing prefixes | Online mode |
 |---|---|---|---|
-| Periods / congested | 28 / 14 | same boundaries at every cutoff | 31 / 15 |
+| Periods / congested | 35 / 15 | same boundaries at every cutoff | 31 / 15 |
 | Reference congested periods recovered | 14 of 15 | 14 of 15 | 14 of 15 |
-| Spurious congested periods | 0 | 0 | 0 |
-| Congestion onset first reported | n/a | 1.0 h median, 8.5 h max (2.25 h without the first period) | 15 min median, 90 min max |
-| Return to baseline first reported | n/a | 2.0 h median, 13.75 h max | 2.25 h median, 4.25 h max |
-| Verdict changes | n/a | 3.9 % for periods under 6 h old, 2.4 % at 6-12 h, 0.3 % at 12-24 h, none older | 0 of 31 provisional verdicts flipped |
+| Spurious congested periods | 1 | 1 | 0 |
+| Congestion onset first reported | n/a | 0.5 h median, 3.5 h max | 15 min median, 90 min max |
+| Return to baseline first reported | n/a | 1.25 h median, 2.5 h max | 2.25 h median, 4.25 h max |
+| Verdict changes | n/a | 2.0 % for periods under 6 h old, 2.9 % at 6-12 h, 0.5 % at 12-24 h, 1.2 % at 1-2 days, 0.1 % older | 0 of 31 provisional verdicts flipped |
+
+The two offline columns use the Bayesian detector's default, standardized input
+(`change_point_detection.bcp_standardize`). With the raw input of 2.6 and earlier they were
+28 / 14 periods, no spurious period, onsets first reported after 1.0 h at the median (8.5 h
+at most) and returns after 2.0 h (13.75 h at most), and 3.9 %, 2.4 % and 0.3 % of verdicts
+changing in the first three age classes, none older. The one spurious period is the hour
+before the episode of December 3, a congested period of its own next to the reference one.
 
 Delays are measured from the boundary to the moment it is first reported: the sample
 that triggers the change point online, or the first hourly cutoff whose prefix run places
@@ -354,9 +361,12 @@ consistent with no provisional flips.
 
 The `window` back end emits change points after two stable reruns, an hour or more after
 the fact: with the KS test (rerun every 4 bins) its provisional verdict arrives with the
-change point and no change is suspected; with dispersion 11 of 30 changes are suspected,
-with a 60 min median lead. With either method one change is corrected by a final verdict
-(the back end's one provisional flip).
+change point and no change is suspected; with dispersion 23 changes are suspected (20
+confirmed, 2 retracted, 10 more confirmed without having been suspected), with a 60 min
+median lead. Two changes with the KS test and one with dispersion are corrected by a final
+verdict. These figures are with the offline detector's default, standardized input; with
+the raw one (`bcp_standardize: false`) 11 of 30 changes were suspected with dispersion and
+one change was corrected with either method.
 
 Caveats: one path over 15 days. Its congestion onsets are latency jumps of 15 to 58 ms
 against a 0.5 ms threshold, so the early rule is easy here; on a path with smaller jumps
@@ -391,24 +401,34 @@ the KS test, dispersion values for dispersion. The prefix experiment above showe
 works: the offline boundaries never move and verdicts rarely flip.
 
 BCP on the paper dataset, each row scored against the paper's reference for its jitter
-method (`jitterbug replay` on the full series; offline, BCP + KS gives 28 periods / 14
-congested, 14 of 15 recovered, 0 spurious, and BCP + dispersion the same counts against
-its own reference):
+method (`jitterbug replay` on the full series; offline, BCP + KS gives 35 periods / 15
+congested, 14 of 15 recovered, 1 spurious, and BCP + dispersion the same counts against
+its own reference). The sliding-window rows run the offline detector with its default,
+standardized input (`change_point_detection.bcp_standardize`); the incremental detector
+has its own prior and is not affected by that option:
 
 | Back end | Jitter method | Periods / congested | Reference periods recovered | Spurious | Boundaries within 30 min | Onset delay, median / max | Return delay, median / max | Provisional flips | Replay wall time |
 |---|---|---|---|---|---|---|---|---|---|
 | Incremental Bayesian (`bocpd`, MAP rule) | KS test | 31 / 15 | 14 of 15 | 0 | 20 of 30 | 15 min / 90 min | 135 min / 255 min | 0 of 31 | 2 s |
-| Sliding window, rerun every bin (`window`) | KS test | 31 / 14 | 14 of 15 | 0 | 30 of 30 | 45 min / 120 min | 113 min / 180 min | 2 of 31 | 160 s |
-| Sliding window, rerun every 4 bins | KS test | 30 / 15 | 14 of 15 | 1 | 30 of 30 | 120 min / 225 min | 180 min / 360 min | 1 of 30 | 41 s |
+| Sliding window, rerun every bin (`window`) | KS test | 38 / 16 | 14 of 15 | 2 | 29 of 30 | 45 min / 60 min | 60 min / 75 min | 3 of 38 | 160 s |
+| Sliding window, rerun every 4 bins | KS test | 36 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 3 of 36 | 41 s |
 | Incremental Bayesian (`bocpd`, MAP rule) | dispersion (causal) | 31 / 15 | 14 of 15 | 0 | 20 of 30 | 15 min / 90 min | 135 min / 255 min | 0 of 31 | 1 s |
-| Sliding window, rerun every 4 bins | dispersion (causal) | 30 / 15 | 14 of 15 | 1 | 30 of 30 | 120 min / 225 min | 180 min / 360 min | 1 of 30 | 34 s |
+| Sliding window, rerun every 4 bins | dispersion (causal) | 36 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 0 of 34 | 34 s |
 
 Both back ends recover the same 14 of 15 reference periods, with either jitter method. The incremental detector
 reports onsets within one bin at the median (90 min at worst), sooner than the sliding
-window, whose delay is bounded below by `stable_runs × rerun_every_bins` bins. The sliding window places every
-reference boundary within 30 min, because it sees the whole window when it decides, but
-where the detector moves a boundary between reruns it can produce a short spurious period
-next to a real one (the 4-bin row has one of 1.75 h). Rerunning every bin costs about
+window, whose delay is bounded below by `stable_runs × rerun_every_bins` bins. The sliding window places 28 or 29 of
+the 30 reference boundaries within 30 min, because it sees the whole window when it decides;
+its spurious periods are short ones next to a real episode (in the 4-bin row, the hour
+before the episode of December 3, when the minimum RTT is already 2 to 3 ms above the
+baseline, as in the offline run). With the standardized input the offline detector also
+reports weaker change points, some of which come and go between reruns or sit two bins from
+another one, which the back end takes for the same boundary. The chain of final verdicts
+then waits, as described above, until the window has moved past: in the 4-bin KS row 18 of
+the 36 final verdicts come more than 6 h after their period ended (up to 58 h), against 1 of
+30 with the raw input (`bcp_standardize: false`: 30 / 15 periods, 30 of 30 boundaries, 120
+min / 225 min and 180 min / 360 min delays, 1 flip). Change points and provisional verdicts
+are not delayed. Rerunning every bin costs about
 0.1 s per bin on this data (BCP on 72 h), cheap for one path and not for thousands; the
 incremental detector costs a fraction of a millisecond per bin. The table is produced by
 `tools/compare_online_backends.py`; the 4-bin window row is pinned in
