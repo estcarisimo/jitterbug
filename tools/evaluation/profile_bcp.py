@@ -270,9 +270,9 @@ def run(
     for name in backends:
         for kind in workload or list(WORKLOADS):
             for length in lengths or list(LENGTHS):
-                # The Bayesian back ends hold about six n x n float64 tables at their peak;
-                # ruptures (rbf kernel) holds one.
-                needed = predicted_table_gb(length, 1 if name == "ruptures" else 6)
+                # Measured peaks: about six n x n float64 tables for the Bayesian back ends,
+                # about three for ruptures (rbf kernel).
+                needed = predicted_table_gb(length, 3 if name == "ruptures" else 6)
                 if needed > max_gb:
                     record: dict[str, Any] = {
                         "skipped": f"skipped: about {needed:.1f} GB, over --max-gb {max_gb:g}"
