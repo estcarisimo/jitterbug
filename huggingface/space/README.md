@@ -65,8 +65,8 @@ The number of samples hardly matters; the number of intervals does. `ruptures` n
 quadratic in it, as `bcp` did up to Jitterbug 2.7.0. The `bcp` column is measured with 2.8.0,
 whose `bcp` needs time quadratic in it and little memory. The limit of 3,000 intervals stays
 for both detectors, because `ruptures` still needs it. The run time of `ruptures` also depends
-on the series: `s023` took 50 s with 2,453 intervals, and 3,000 intervals of pure noise did not finish in 280 s.
-That is why there is a time limit as well.
+on the series: `s023` took 50 s with 2,453 intervals, and 3,000 intervals of pure noise did not
+finish in 280 s. That is why there is a time limit as well.
 
 Only the drawing is thinned for long series (to 50,000 samples), never the analysis.
 

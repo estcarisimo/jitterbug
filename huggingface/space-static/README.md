@@ -92,9 +92,9 @@ CI where PyTorch is installed):
 
 `ruptures` needs memory quadratic in the number of minimum-RTT intervals, as `bcp` did up to
 Jitterbug 2.7.0, and WebAssembly gives a page at most 4 GB. Since 2.8.0 `bcp` needs time
-quadratic in that number and little memory. Measured with Jitterbug 2.8.0, Node 26 and Pyodide 0.29.5 on a
-2-core laptop (KS test; each value is the first analysis of a new worker, so the time includes
-its imports, reading the series and drawing the figure):
+quadratic in that number and little memory. Measured with Jitterbug 2.8.0, Node 26 and
+Pyodide 0.29.5 on a 2-core laptop (KS test; each value is the first analysis of a new worker,
+so the time includes its imports, reading the series and drawing the figure):
 
 | Series, intervals | bcp | ruptures |
 |---|---|---|
