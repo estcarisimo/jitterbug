@@ -44,9 +44,9 @@ def summary_table(results: list[dict[str, Any]]) -> str:
         "final P",
         "final R",
         "final F1",
-        "final FPR",
+        "final quiet flagged",
         "CP R",
-        "CP FPR",
+        "CP quiet flagged",
         "CP / series-day",
         "CP / quiet day",
         "series with 0 CP",
@@ -152,14 +152,17 @@ def render(results: list[dict[str, Any]]) -> str:
         "",
         "## Day-level agreement with the TSLP labels",
         "",
-        "Positives are `congestion` days, negatives `no_congestion` days. *final*: the day "
-        "has a bin inside a period Jitterbug inferred as congested (the primary measure). "
-        "*CP*: the day has a change point. P precision, R recall, FPR false positive rate. "
-        "*quiet day*: a `no_congestion` day.",
+        "The labels are the output of another method (TSLP), not ground truth: every score is "
+        "agreement with TSLP, and a disagreement is not necessarily an error of Jitterbug. "
+        "*final*: the day has a bin inside a period Jitterbug inferred as congested (the "
+        "primary measure). *CP*: the day has a change point. *quiet day*: a day TSLP labels "
+        "`no_congestion`. *P*: share of the flagged days that TSLP labels `congestion`. *R*: "
+        "share of the TSLP `congestion` days that are flagged. *F1*: their harmonic mean. "
+        "*quiet flagged*: share of the quiet days that are flagged.",
         "",
         summary_table(results),
         "",
-        "Share of flagged days in the classes left out of the scores, and the final recall "
+        "Share of flagged days in the classes left out of the scores, and the final R "
         "with each `congestion` day weighted by its `congested_intervals`:",
         "",
         other_days_table(results),

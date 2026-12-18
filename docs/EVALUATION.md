@@ -125,12 +125,13 @@ method) share these runs and have the same numbers.
 ### (b) Change points on quiet days
 
 Change points per `no_congestion` day (*CP / quiet day*), and the share of those days with
-at least one (*CP FPR*). The planted table also gives the change points per day on the
+at least one (*CP quiet flagged*). The planted table also gives the change points per day on the
 unchanged hosts.
 
 ### (c) Day-level agreement with the labels
 
-Positives are the `congestion` days, negatives the `no_congestion` days; `error` and
+The scores compare Jitterbug's days with TSLP's on the `congestion` and `no_congestion`
+days; `error` and
 `insufficient_samples` days are excluded; `uncorrelated` and `near_side_congestion` days,
 which have a real latency elevation that TSLP does not attribute to the link, are reported
 apart as the share of flagged days. A day is flagged, at each of two stages:
@@ -139,8 +140,13 @@ apart as the share of flagged days. A day is flagged, at each of two stages:
   inside a period that the whole pipeline inferred as congested;
 - **change points**: at least one change point that day.
 
-Precision, recall, F1 and the false positive rate follow. *Final R weighted by intervals*
-weights each `congestion` day by its `congested_intervals`.
+Every score is agreement with TSLP, not accuracy. The tables keep the usual names with
+these meanings: *P* (precision) is the share of the flagged days that TSLP labels
+`congestion`; *R* (recall) is the share of the TSLP `congestion` days that are flagged; *F1*
+is their harmonic mean; *quiet flagged* is the share of the TSLP `no_congestion` days that
+are flagged (`false_positive_rate` in the JSON file). A day on which the two methods
+disagree is a disagreement, not an error of either. *Final R weighted by intervals* weights
+each `congestion` day by its `congested_intervals`.
 
 ### (d) How much is detected at all
 
@@ -159,14 +165,15 @@ series without a single change point; the JSON lists them, and those among them 
   Forty hosts of three days give at most 80 trials per cell (a trial is dropped for a
   configuration that already reports a change point there without the planted change), so
   differences of a few points are noise.
-- **Change points on quiet days** are an upper bound on false alarms, not a count of them:
+- **Change points on quiet days** are an upper bound on spurious detections, not a count
+  of them:
   a `no_congestion` day can hold a real level shift (a route change, an isolated step) that
   TSLP rightly does not call congestion.
 - **Day-level agreement** compares two inference methods. A `congestion` day without any
   change point is a strong sign that something was missed when the label reports many
-  elevated intervals; a flagged `no_congestion` day is not necessarily an error. Precision
-  mostly reflects the base rate (two thirds of the scored days are `congestion`); recall
-  and the false positive rate are the informative columns. The day is a coarse unit: one
+  elevated intervals; a flagged `no_congestion` day is a disagreement with TSLP, not
+  necessarily an error. P mostly reflects the base rate (two thirds of the scored days are
+  `congestion`); R and *quiet flagged* are the informative columns. The day is a coarse unit: one
   bin inside a congested period flags the whole day, and nothing checks that the period
   is at the right time of the day.
 - **The final inference depends on more than the detector.** Jitterbug classifies the
@@ -174,7 +181,7 @@ series without a single change point; the JSON lists them, and those among them 
   period to compare with), and nothing before the first or after the last change point. A
   window with a single congestion episode therefore yields no congested period however
   well its two edges are detected, and a detector that reports more change points gives the
-  inference more periods to classify. The two recalls are not nested: a day inside a long
+  inference more periods to classify. The two R columns are not nested: a day inside a long
   congested period is flagged at the final stage without holding a change point.
 - **Detections per series-day** describe behavior, not quality.
 - Quick mode (`--quick`: two series with `congestion` days, two with a quiet stretch, a
@@ -195,7 +202,7 @@ uv run python tools/evaluation/evaluate.py run --label main
 
 ### Agreement with the labels
 
-| configuration | final P | final R | final F1 | final FPR | CP R | CP FPR | CP / series-day | CP / quiet day | series with 0 CP |
+| configuration | final P | final R | final F1 | final quiet flagged | CP R | CP quiet flagged | CP / series-day | CP / quiet day | series with 0 CP |
 |---|---|---|---|---|---|---|---|---|---|
 | bcp | 0.943 | 0.595 | 0.730 | 0.070 | 0.689 | 0.087 | 0.97 | 0.18 | 8 of 115 |
 | bcp-ks | 0.973 | 0.465 | 0.629 | 0.025 | 0.689 | 0.087 | 0.97 | 0.18 | 8 of 115 |
@@ -211,15 +218,15 @@ uv run python tools/evaluation/evaluate.py run --label main
 
 - With the default jitter method the two detectors end at the same F1 (0.730 and 0.732)
   by different routes: `ruptures` reports a change point on 28% of the quiet days and `bcp`
-  on 9%, and the final false positive rates are 0.112 and 0.070.
-- Every configuration's final inference misses at least four `congestion` days in ten,
-  and for both detectors three in ten hold no change point at all.
+  on 9%, and the final inference flags 11.2% and 7.0% of them.
+- Every configuration's final inference leaves at least four TSLP `congestion` days in ten
+  unflagged, and for both detectors three in ten hold no change point at all.
 - `bcp` reports nothing in 8 series (`s003`, `s016`, `s022`, `s029`, `s035`, `s061`,
   `s076`, `s089`), six of which have `congestion` days (all but `s016` and `s035`);
   `ruptures` reports nothing in 4 (`s042`, `s060`, `s086`, `s093`), one of which has
   `congestion` days (`s086`).
 - The KS test is the stricter jitter method with both detectors: it loses 13 to 18 points
-  of final recall and halves or better the final false positive rate.
+  of final R and flags half as many quiet days or fewer.
 
 ### Planted changes
 
