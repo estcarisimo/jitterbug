@@ -500,12 +500,12 @@ def test_workload_series_differ_only_in_level(tools: Any) -> None:
 def test_profile_measures_the_default_detector_and_renders(tools: Any) -> None:
     profile = tools.profile_bcp
     measured = profile.measure_here("ruptures", 192, "low-level", profile=True)
-    assert measured["change_points"] >= 2 and measured["rows"] is None
+    assert measured["change_points"] >= 2
     assert measured["seconds"] > 0 and measured["cpu_seconds"] > 0
     assert measured["peak_mb"] >= measured["baseline_mb"]
     assert len(measured["functions"]) == 5
     skipped = {"backend": "torch", "length": 11520, "workload": "low-level", "skipped": "skipped"}
     table = profile.render([measured, skipped])
     assert "| ruptures | low-level | 192 |" in table
-    assert "| torch | low-level | 11,520 | skipped | | | | | | |" in table
+    assert "| torch | low-level | 11,520 | skipped | | | | | |" in table
     assert_allclose(profile.predicted_table_gb(11520, 6), 6.37, atol=0.01)

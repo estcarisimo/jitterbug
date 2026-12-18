@@ -6,7 +6,7 @@ huggingface-hub==2.8.0
 
 # They decide the numbers, the speed or the configuration of an analysis. pydantic 2.12.5 is
 # the newest that Gradio's `mcp` extra, which the Space builder installs, accepts.
-bayesian-changepoint==1.2.2
+bayesian-changepoint==1.3.0
 matplotlib==3.11.2
 numpy==2.5.5
 pandas==3.1.2

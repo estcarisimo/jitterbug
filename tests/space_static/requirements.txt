@@ -15,7 +15,7 @@ pyyaml==6.0.2
 pyarrow==23.0.1
 matplotlib==3.8.4
 zstandard==0.23.0
-bayesian-changepoint==1.2.2
+bayesian-changepoint==1.3.0
 # On Linux, the CPU build of PyTorch, as in huggingface/space/requirements.txt.
 torch @ https://download.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl ; sys_platform == "linux" and platform_machine == "x86_64"
 torch==2.13.0 ; sys_platform != "linux" or platform_machine != "x86_64"

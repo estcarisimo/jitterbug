@@ -65,9 +65,10 @@ dependencies = [
 [project.optional-dependencies]
 # Change point detection back ends. `ruptures` is a core dependency; `bcp` is opt-in.
 # `bcp` is the PyPI distribution `bayesian-changepoint` (import name
-# `bayesian_changepoint_detection`); 1.2 is the first release from the maintained fork.
+# `bayesian_changepoint_detection`); 1.3.0 is the first release with
+# `offline_changepoint_marginals`, which the detector calls.
 bcp = [
-    "bayesian-changepoint>=1.2",
+    "bayesian-changepoint>=1.3.0",
     "torch>=2.0",  # listed explicitly so the [tool.uv.sources] CPU-index rule applies to it
 ]
 bayesian = ["jitterbug-inference[bcp]"]  # deprecated alias for the old extra name; remove in 3.0
@@ -90,7 +91,7 @@ visualization = ["matplotlib>=3.5.0"]
 jupyter = ["ipykernel>=6.0.0", "jupyter>=1.0.0"]
 # Every optional back end and front end.
 all = [
-    "bayesian-changepoint>=1.2",
+    "bayesian-changepoint>=1.3.0",
     "torch>=2.0",
     "scikit-learn>=1.3",
     "influxdb-client>=1.30.0",

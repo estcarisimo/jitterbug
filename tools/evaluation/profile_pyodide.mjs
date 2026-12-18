@@ -3,13 +3,15 @@
 // does, then ChangePointDetector.detect on a synthetic series. Prints one JSON line.
 //
 // Usage: node profile_pyodide.mjs <space folder> <node_modules with pyodide> <bins> <workload>
+//        [<src folder>]
+// With a src folder, its `jitterbug` package replaces the released one that worker.js pins.
 // Needs the network (Pyodide's packages, the Jitterbug wheel on PyPI).
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const [space, nodeModules, length, workload] = process.argv.slice(2);
+const [space, nodeModules, length, workload, source] = process.argv.slice(2);
 const { loadPyodide, version } = await import(
   pathToFileURL(join(nodeModules, "pyodide", "pyodide.mjs")).href
 );
@@ -37,6 +39,17 @@ pyodide.FS.mkdirTree(`/home/pyodide/${bcpPackage}`);
 for (const name of list("BCP_PORT")) {
   const source = readFileSync(join(space, "bcp_numpy", name), "utf8");
   pyodide.FS.writeFile(`/home/pyodide/${bcpPackage}/${name}`, source);
+}
+if (source) {
+  // The working directory comes before site-packages on sys.path.
+  const entries = readdirSync(join(source, "jitterbug"), { recursive: true, withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".py")) continue;
+    const path = join(entry.parentPath, entry.name);
+    const target = `/home/pyodide/${path.slice(source.length + 1)}`;
+    pyodide.FS.mkdirTree(dirname(target));
+    pyodide.FS.writeFile(target, readFileSync(path, "utf8"));
+  }
 }
 const here = dirname(fileURLToPath(import.meta.url));
 pyodide.FS.writeFile(
@@ -81,7 +94,7 @@ console.log(
     baseline_mb: baseline,
     allocated_mb: heapMb() - baseline,
     change_points: points,
-    rows: null,
+    jitterbug: pyodide.runPython("import jitterbug; jitterbug.__file__"),
     pyodide: version,
   }),
 );
