@@ -88,6 +88,14 @@ changing its unit leaves the change points unchanged; change point times, jump m
 and everything else in the results stay in the units of the data. `bcp_standardize: false`
 restores the raw input; results of 2.6 and earlier are reproduced with it.
 
+The standardization itself costs under a millisecond, but the detector's run time depends
+on the data and it now finds about three times as many change points: on 157 windows of 15
+days (about 1,400 bins each) of the
+[`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
+dataset the detection stage takes 2.4 times the CPU time of the raw input (median 2.8 s to
+6.8 s, largest 6.8 s to 14.7 s, on a 4-core laptop). Peak memory is the same (about 100 MiB
+above the rest of the process at 1,440 bins).
+
 ## 🎯 Algorithm Selection Matrix
 
 | Criteria | Ruptures | BCP |
