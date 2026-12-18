@@ -27,7 +27,7 @@ const PACKAGES = [
 ];
 
 // Wheels that are not in the distribution. ruptures has no WebAssembly wheel on PyPI, so the
-// Space ships one (`build_ruptures_wheel.sh`). The others are pure Python, from PyPI.
+// Space ships one (`tools/build_ruptures_wasm_wheel.sh`). The others are pure Python, from PyPI.
 // `typer`, the CLI's dependency, is left out: the page does not use the CLI.
 const WHEELS = [
   "wheels/ruptures-1.1.10-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
