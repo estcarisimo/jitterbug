@@ -71,7 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the dataset labels `congestion` with at least one change point from 69 % to 97 %; with
   the default jitter method, the days with an inferred congested period go from 60 % to 89 %
   of the `congestion` days and from 7 % to 15 % of the `no_congestion` days (KS test: 47 %
-  to 51 %, and 3 % to 5 %). The detector reports about three times as many change points,
+  to 51 %, and 3 % to 5 %). The labels are the output of another method (TSLP), not ground
+  truth: these are rates of agreement and disagreement with it. The detector reports about three times as many change points,
   so results have more and shorter periods. On the paper dataset BCP gives 35 periods and
   15 congested with either jitter method (28 and 14 before): 14 of the paper's 15 periods
   are recovered as before, and the hour before the episode of December 3, when the minimum
