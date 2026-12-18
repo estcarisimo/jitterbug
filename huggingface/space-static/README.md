@@ -22,7 +22,7 @@ tags:
 [Jitterbug](https://github.com/estcarisimo/jitterbug) infers network congestion from
 round-trip time (RTT) series. It implements the method of
 [*Jitterbug: A New Framework for Jitter-Based Congestion Inference*](https://estcarisimo.github.io/assets/pdf/papers/2022-pam-jitterbug.pdf)
-(PAM 2022). This page runs the released package, `jitterbug-inference` 2.6.0 from PyPI, on a
+(PAM 2022). This page runs the released package, `jitterbug-inference` 2.7.0 from PyPI, on a
 series of the
 [Jitterbug TSLP RTT dataset](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
 or on a file you open.
@@ -54,7 +54,7 @@ CI where PyTorch is installed):
   with the same impossible (`-inf`) entries, and the change point probabilities within 4e-13;
 - on the paper dataset (`examples/network_analysis/data/raw.csv`), BCP with the KS test and
   BCP with jitter dispersion give exactly the same periods as the real package and as the
-  native `jitterbug analyze` (28 periods, 14 congested: the golden values of
+  native `jitterbug analyze` (35 periods, 15 congested: the golden values of
   `tests/test_paper_regression.py`), in Pyodide as well;
 - the five curated series give the same results with the port and with the real package.
 
@@ -67,7 +67,7 @@ CI where PyTorch is installed):
 - runs `bcp` on the NumPy port above, and makes it the default.
 - runs NumPy 2.2.5, pandas 2.3.3, SciPy 1.14.1, pyarrow 22.0.0 and matplotlib 3.8.4, the
   versions of Pyodide 0.29.5, instead of the Gradio Space's pins. On the paper dataset the
-  results are identical to native Jitterbug 2.6.0 with both detectors (CI checks it).
+  results are identical to native Jitterbug 2.7.0 with both detectors (CI checks it).
 - ships its own WebAssembly wheel of `ruptures` 1.1.10 (`wheels/`): PyPI has none and Pyodide
   does not include it. It is built from the unchanged PyPI source by
   `tools/build_ruptures_wasm_wheel.sh`, which reproduces it byte for byte. `typer`, which only

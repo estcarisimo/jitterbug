@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The two Hugging Face demos (`huggingface/space/`, `huggingface/space-static/`) run
+  Jitterbug 2.7.0. Their `bcp` detector therefore standardizes its input
+  (`bcp_standardize`): on the paper dataset it reports 35 periods, 15 of them congested
+  (28 and 14 with 2.6.0). `ruptures` is unchanged. The in-browser demo's NumPy port of
+  `bayesian-changepoint` needed no change.
+
 ## [2.7.0] - 2026-12-18
 
 ### Added

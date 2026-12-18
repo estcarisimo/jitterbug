@@ -31,7 +31,7 @@ const PACKAGES = [
 // `typer`, the CLI's dependency, is left out: the page does not use the CLI.
 const WHEELS = [
   "wheels/ruptures-1.1.10-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
-  "https://files.pythonhosted.org/packages/a4/64/354dc6a10bfd187376ab407e67726c08a43b80cad6e1276774786abce442/jitterbug_inference-2.6.0-py3-none-any.whl",
+  "https://files.pythonhosted.org/packages/04/ad/1cf30ba6c69b88ec6c4e8be190e6078df6518090cc94c71aa35674f973f5/jitterbug_inference-2.7.0-py3-none-any.whl",
   "https://files.pythonhosted.org/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl",
   "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl",
 ];

@@ -48,7 +48,7 @@ from jitterbug_web.settings import (  # noqa: E402
 
 from jitterbug import JitterbugAnalyzer, JitterbugConfig  # noqa: E402
 from jitterbug.io import ResultExporter  # noqa: E402
-from jitterbug.models import ChangePointDetectionConfig, CongestionInferenceResult  # noqa: E402
+from jitterbug.models import CongestionInferenceResult  # noqa: E402
 
 BCP_PACKAGE = "bayesian_changepoint_detection"
 BCP_MODULES = ("bayesian_models", "offline_likelihoods", "priors")
@@ -550,11 +550,9 @@ def offline(package: str, values: np.ndarray) -> list[np.ndarray]:
 
 
 def standardized(values: np.ndarray) -> np.ndarray:
-    """The series as Jitterbug's detector hands it over since `bcp_standardize` exists."""
+    """The series as Jitterbug's detector hands it over (`bcp_standardize`, since 2.7.0)."""
     from jitterbug.detection import algorithms
 
-    if not hasattr(algorithms, "robust_location_scale"):  # the released package, 2.6.0
-        pytest.skip("this Jitterbug has no bcp_standardize")
     center, scale = algorithms.robust_location_scale(values)
     return (values - center) / scale
 
@@ -609,14 +607,10 @@ def paper_inferences(method: str) -> tuple[list[dict], CongestionInferenceResult
     return json.loads(result.model_dump_json())["inferences"], result
 
 
-STANDARDIZES = "bcp_standardize" in ChangePointDetectionConfig.model_fields
-"""Whether the Jitterbug under test standardizes the input of `bcp` (after 2.6.0). These tests
-run on the repository's package (`test` jobs) and on the released one the page pins
-(`space-static` job), and the two differ until the page pins a release with the option."""
-
-BCP_GOLDEN = (35, 15) if STANDARDIZES else (28, 14)
-"""Periods and congested periods of `bcp` on the paper dataset
-(`tests/test_paper_regression.py`): with the standardized input, and with the raw one."""
+BCP_GOLDEN = (35, 15)
+"""Periods and congested periods of `bcp` on the paper dataset, with the standardized input
+that is the default since 2.7.0 (`tests/test_paper_regression.py`). These tests run on the
+repository's package (`test` jobs) and on the released one the page pins (`space-static` job)."""
 
 
 @pytest.mark.parametrize("method", ["ks_test", "jitter_dispersion"])
@@ -652,10 +646,9 @@ def same_times(value: object) -> object:
     return value
 
 
-GOLDENS = {"bcp": (28, 14), "ruptures": (22, 11)}
+GOLDENS = {"bcp": BCP_GOLDEN, "ruptures": (22, 11)}
 """Periods and congested periods on the paper dataset with the release that `worker.js` pins,
-2.6.0, whose `bcp` runs on the raw series. A release with `bcp_standardize` gives `BCP_GOLDEN`
-(35, 15) and "Congestion in 15 of 35 periods" below: update both with the pin."""
+2.7.0, whose `bcp` standardizes its input (`bcp_standardize`)."""
 
 
 @pytest.mark.skipif(not os.environ.get("PYODIDE_CHECK"), reason="set PYODIDE_CHECK to run")
@@ -697,5 +690,5 @@ def test_pyodide_results_equal_native_results(tmp_path: Path) -> None:
         expected = json.loads(native.read_text())["inferences"]
         assert same_times(inferences) == same_times(expected), key
     # s106 of the dataset is the series of the paper dataset; the page analyzes it with bcp.
-    assert results["series"]["verdict"].startswith("Congestion in 14 of 28 periods")
+    assert results["series"]["verdict"].startswith("Congestion in 15 of 35 periods")
     assert results["series"]["downloaded"] < 7_618_022 / 2
