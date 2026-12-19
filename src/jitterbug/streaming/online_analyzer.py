@@ -42,6 +42,17 @@ dispersion values (12 bins, 3 h, by default); with fewer, the provisional verdic
 dominated by the previous period's jitter (11 of 31 flipped on the paper dataset with 6,
 none with 12).
 
+The detector's prior on the noise variance (``streaming.prior_alpha``, ``prior_beta``) is
+fixed, so what it reports depends on the unit of its input: the paper dataset gives 33
+change points in milliseconds and 3 in seconds. With ``streaming.standardize`` the detector
+runs on ``(x - center) / scale`` instead, with the median and the robust noise scale of the
+first ``streaming.standardize_warmup_bins`` bins (``robust_location_scale``, the estimator
+the offline ``bcp`` detector uses on the whole series). The two numbers are fixed once
+known, because the detector's state is in the units of its input. The bins of the warm-up
+wait in a buffer and are fed in order when it ends, so a change point inside the warm-up is
+reported then, at its own epoch. Only the detector's input is transformed: epochs, jump
+magnitudes and verdicts stay in the units of the data.
+
 Settings live in ``JitterbugConfig.streaming`` (``models.config.StreamingConfig``); the bin
 width, latency jump threshold, significance level and device come from the shared
 sections of ``JitterbugConfig``.
@@ -58,6 +69,7 @@ from typing import Any, Literal
 import numpy as np
 
 from ..analysis.jitter_analyzer import JitterAnalyzer
+from ..detection.algorithms import robust_location_scale
 from ..models import JitterbugConfig
 from .verdict import PeriodVerdict, two_period_verdict
 
@@ -206,6 +218,10 @@ class OnlineJitterbug:
         self._raw_rtts: list[float] = []
         self._pruned_bins = 0  # bins dropped from the front, to keep indices global
         self._t = 0  # bins fed to the detector
+        # The detector runs on (x - center) / scale; both are fixed once known.
+        self._warmed_up = False
+        self._center = 0.0
+        self._scale = 1.0
         self._map_start = 0  # last MAP-implied segment start (map rule)
 
         self.change_points: list[float] = []
@@ -257,22 +273,54 @@ class OnlineJitterbug:
         """Close the open bin at the end of a finite stream."""
         if self._bin_id is None or not math.isfinite(self._bin_min_rtt):
             return []
-        events = self._close_bin(closing_epoch=self._raw_epochs[-1])
+        events = self._close_bin(closing_epoch=self._raw_epochs[-1], final=True)
         self._bin_id = None
         self.events.extend(events)
         return events
 
     # ------------------------------------------------------------------ bins and detector
-    def _close_bin(self, closing_epoch: float) -> list[StreamingEvent]:
+    def _close_bin(self, closing_epoch: float, final: bool = False) -> list[StreamingEvent]:
+        """
+        Close the open bin and run the detector on every bin it has not seen.
+
+        With ``streaming.standardize`` the first ``standardize_warmup_bins`` bins wait in
+        the buffer: the detector's input is ``(x - center) / scale`` and both numbers come
+        from those bins. ``final`` (the end of a finite stream) ends the warm-up early.
+        """
         events: list[StreamingEvent] = []
         self._bin_epochs.append(self._bin_min_epoch)
         self._bin_values.append(self._bin_min_rtt)
-        value = self._bin_min_rtt
         self._bin_min_rtt = math.inf
         self._bin_min_epoch = math.inf
 
+        if self._t == 0 and len(self._bin_values) == 1:
+            # The stream start opens the baseline period, as the offline detector's
+            # change point at index 0 does; the first real change point closes it.
+            events.extend(self._accept_change_point(0, None, emitted_at=closing_epoch))
+        if not self._warmed_up and self.streaming.standardize:
+            if not final and len(self._bin_values) < self.streaming.standardize_warmup_bins:
+                return events  # the bin waits in the buffer
+            self._center, self._scale = robust_location_scale(np.asarray(self._bin_values))
+            logger.debug(
+                "Online detector input standardized after %d bins: center=%.6g, scale=%.6g",
+                len(self._bin_values),
+                self._center,
+                self._scale,
+            )
+        self._warmed_up = True
+        # After the warm-up this feeds every buffered bin, oldest first; then one per call.
+        while self._t < self._pruned_bins + len(self._bin_values):
+            events.extend(self._detect(closing_epoch))
+        return events
+
+    def _detect(self, closing_epoch: float) -> list[StreamingEvent]:
+        """Feed the next closed bin to the detector and apply the change point rule."""
+        events: list[StreamingEvent] = []
+        value = (self._bin_values[self._t - self._pruned_bins] - self._center) / self._scale
         if self._detector is None:
-            mu = self.streaming.prior_mu if self.streaming.prior_mu is not None else value
+            mu = value
+            if self.streaming.prior_mu is not None:
+                mu = (self.streaming.prior_mu - self._center) / self._scale
             self._detector = self._OnlineDetector(
                 partial(self._constant_hazard, self.streaming.hazard_lambda),
                 self._StudentT(
@@ -288,9 +336,6 @@ class OnlineJitterbug:
         posterior = self._detector.update(value)
         self._t += 1
         if self._t == 1:
-            # The stream start opens the baseline period, as the offline detector's
-            # change point at index 0 does; the first real change point closes it.
-            events.extend(self._accept_change_point(0, None, emitted_at=closing_epoch))
             return events
 
         candidate: tuple[int, float] | None = None  # (global bin index, probability)

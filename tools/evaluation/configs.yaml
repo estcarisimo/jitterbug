@@ -20,3 +20,24 @@ ruptures:
 ruptures-ks:
   change_point_detection: {algorithm: ruptures}
   jitter_analysis: {method: ks_test}
+
+# The online back ends. A `streaming` section makes a configuration online: each window is
+# replayed sample by sample and the events of the replay are scored.
+online-bocpd:
+  streaming: {backend: bocpd}
+  jitter_analysis: {method: jitter_dispersion}
+online-bocpd-ks:
+  streaming: {backend: bocpd}
+  jitter_analysis: {method: ks_test}
+# The same with the detector's input standardized (a noise scale from the first day).
+online-bocpd-std:
+  streaming: {backend: bocpd, standardize: true}
+  jitter_analysis: {method: jitter_dispersion}
+online-bocpd-std-ks:
+  streaming: {backend: bocpd, standardize: true}
+  jitter_analysis: {method: ks_test}
+# The offline pipeline (bcp) on a trailing window of 72 hours, rerun every hour.
+online-window:
+  streaming: {backend: window, rerun_every_bins: 4}
+  change_point_detection: {algorithm: bcp}
+  jitter_analysis: {method: jitter_dispersion}
