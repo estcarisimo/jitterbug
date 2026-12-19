@@ -24,6 +24,8 @@ jitter_analysis:
 # Latency Jump Detection Configuration
 latency_jump:
   threshold: 0.5  # Threshold for detecting latency jumps (ms)
+  long_period_threshold: 2.0  # Threshold (ms) of periods longer than long_period_hours; null = threshold
+  long_period_hours: 48.0  # Duration (hours) above which a period is long
 
 # Data Processing Configuration
 data_processing:

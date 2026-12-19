@@ -21,7 +21,9 @@ class LatencyJumpAnalyzer:
     Analyzer for detecting significant latency jumps.
 
     Identifies periods where the baseline latency increases significantly
-    compared to the previous period.
+    compared to the previous period. A period longer than
+    ``config.long_period_hours`` needs the larger rise ``config.long_period_threshold``;
+    each result carries the threshold that was applied to it.
 
     Parameters
     ----------
@@ -96,7 +98,8 @@ class LatencyJumpAnalyzer:
 
                     # Check for significant jump
                     magnitude = mean_current - mean_prev
-                    has_jump = magnitude > self.config.threshold
+                    threshold = self.config.threshold_for(end_cp.epoch - start_cp.epoch)
+                    has_jump = magnitude > threshold
 
                     results.append(
                         LatencyJump(
@@ -106,7 +109,7 @@ class LatencyJumpAnalyzer:
                             end_epoch=end_cp.epoch,
                             has_jump=has_jump,
                             magnitude=float(magnitude),
-                            threshold=self.config.threshold,
+                            threshold=threshold,
                         )
                     )
 
