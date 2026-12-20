@@ -234,6 +234,66 @@ uv run python tools/evaluation/evaluate.py run --label main
   `9691005`) the `bcp` row was 0.943, 0.595, 0.730, 0.070, 0.689, 0.087, 0.97, 0.18, with
   no change point in 8 series, and the `bcp-ks` row 0.973, 0.465, 0.629, 0.025.
 
+### Long periods
+
+The tables above were measured with one latency jump threshold, 0.5 ms, for every period.
+With `bcp`, 11 of the 69 flagged `no_congestion` days came from two periods of 171.75 h and
+115 h whose mean minimum RTT rose by 0.77 ms and 1.54 ms (issue 110): the jump test looked
+at neither the noise nor the length of a period. Since then a period longer than
+`latency_jump.long_period_hours` (48) needs a rise of more than
+`latency_jump.long_period_threshold` (2 ms). Same data, same windows, with the code of
+`71e081d`; the
+*before* rows are the rows above, which `long_period_threshold: null` reproduces:
+
+| configuration | | final P | final R | final F1 | final quiet flagged | flagged `congestion` days (of 919) | flagged `no_congestion` days (of 472) | uncorrelated: final | near side: final | final R weighted by intervals |
+|---|---|---|---|---|---|---|---|---|---|---|
+| bcp | before | 0.922 | 0.890 | 0.906 | 0.146 | 818 | 69 | 0.765 | 0.526 | 0.941 |
+| bcp | after | 0.933 | 0.886 | 0.909 | 0.123 | 814 | 58 | 0.759 | 0.526 | 0.934 |
+| bcp-ks | before | 0.953 | 0.503 | 0.658 | 0.049 | 462 | 23 | 0.239 | 0.368 | 0.558 |
+| bcp-ks | after | 0.953 | 0.503 | 0.658 | 0.049 | 462 | 23 | 0.233 | 0.368 | 0.558 |
+| ruptures | before | 0.914 | 0.610 | 0.732 | 0.112 | 561 | 53 | 0.312 | 0.439 | 0.747 |
+| ruptures | after | 0.933 | 0.606 | 0.735 | 0.085 | 557 | 40 | 0.274 | 0.439 | 0.747 |
+| ruptures-ks | before | 0.945 | 0.428 | 0.589 | 0.049 | 393 | 23 | 0.207 | 0.211 | 0.502 |
+| ruptures-ks | after | 0.951 | 0.425 | 0.588 | 0.042 | 391 | 20 | 0.181 | 0.211 | 0.501 |
+
+- The change points are the same in every window, so the change point columns and the
+  planted changes do not move: only the jump test of the inference stage changed.
+- With `bcp` the rule changes the jump test of 6 of 5,906 periods (69 are longer than
+  48 h), and 4 of the 6 were congested. The two periods of issue 110 are no longer
+  congested, which takes their 11 `no_congestion` days out, and with them the 4
+  `congestion` days that TSLP labels inside the same two periods. A third period (72 h,
+  1.86 ms) held 3 `uncorrelated` days; the fourth (132 h, 1.25 ms) changes no day.
+- With `ruptures`, whose periods are longer (172 of 1,607 are longer than 48 h), it changes
+  14 periods: 13 `no_congestion` days and 4 `congestion` days are no longer flagged.
+- With the raw detector input (`bcp_standardize: false`) it costs 5 `congestion` days
+  (547 to 542 of 919) and no `no_congestion` day (33).
+- A day inside a long period is either all flagged or not at all: the day is too coarse a
+  unit to tell which of the two methods is right on the `congestion` days of a flat week.
+
+The rule was chosen among three families by replaying the inference stage on the periods
+of every window. Days no longer flagged, `congestion` and `no_congestion`, against the
+single 0.5 ms threshold:
+
+| jump test | bcp | ruptures | ruptures-ks | bcp, raw input |
+|---|---|---|---|---|
+| every period: more than 1 noise scale of the series | 25 and 7 | 13 and 12 | 3 and 4 | 13 and 0 |
+| every period: more than 2 noise scales | 63 and 15 | 60 and 30 | 30 and 10 | 26 and 1 |
+| every period: more than 2% of the previous period's mean | 9 and 7 | 1 and 12 | 0 and 11 | 7 and 0 |
+| every period: more than 1 ms | 9 and 8 | 1 and 17 | 0 and 11 | 9 and 0 |
+| periods over 48 h: more than 1.5 noise scales | 4 and 11 | 17 and 10 | 8 and 0 | 6 and 0 |
+| periods over 48 h: more than 4% of the previous mean | 4 and 11 | 7 and 9 | 0 and 3 | 5 and 0 |
+| **periods over 48 h: more than 2 ms** | 4 and 11 | 4 and 13 | 2 and 3 | 5 and 0 |
+| periods over 24 h: more than 2 ms | 10 and 11 | 4 and 17 | 2 and 7 | 9 and 0 |
+| periods over 72 h: more than 2 ms | 4 and 11 | 0 and 3 | 0 and 3 | 4 and 0 |
+
+The noise scale is the one `bcp` standardizes with (`robust_location_scale`). A threshold
+in noise scales on every period costs the most agreement: short episodes in noisy series
+have a jump of one or two scales. On long periods only, the three criteria give the same
+result with `bcp`, and the absolute one costs `ruptures` the fewest `congestion` days.
+With `bcp` the outcome is the same for any length from 36 h to 72 h and any threshold from
+1.6 ms to 4 ms, because it rests on few periods: the defaults are round values inside that
+range, not a fit.
+
 ### Planted changes
 
 40 hosts, median level 54.8 ms, median noise σ 0.85 ms. Without a planted

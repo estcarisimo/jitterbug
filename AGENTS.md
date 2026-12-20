@@ -165,6 +165,13 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   with status `suspected`/`confirmed`/`retracted`; do not call it an alarm in identifiers,
   options, events or docs. Its goldens are `TestStateChangeReplay`, its table in
   `docs/ONLINE_MODE.md` comes from `tools/state_change_sweep.py`.
+- The latency jump test has two thresholds: `latency_jump.threshold` (0.5 ms) and, for
+  periods longer than `latency_jump.long_period_hours` (48), `long_period_threshold`
+  (2 ms; `null` = the behavior up to 2.8). `LatencyJumpConfig.threshold_for` is the only
+  place that picks one. The sequential mode and the `window` online back end (which calls
+  `LatencyJumpAnalyzer`) apply it; the clustering mode and `streaming/verdict.py` (`bocpd`)
+  read `threshold` alone. The paper dataset has no congested period that long, so its
+  goldens do not depend on it; the tables of "Long periods" in `docs/EVALUATION.md` do.
 - `data_processing.min_samples_per_interval`, `outlier_detection` and `outlier_threshold`
   are deprecated no-ops (never read by any code): they warn when set and stay out of
   dumps. Do not implement them in 2.x (it would move the paper goldens). Things to
