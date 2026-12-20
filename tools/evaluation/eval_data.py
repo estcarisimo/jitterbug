@@ -78,6 +78,28 @@ def manifest() -> dict[str, Any]:
     return loaded
 
 
+def _verify_file(path: Path, pinned: dict[str, Any]) -> None:
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != pinned["files"][path.name]["sha256"]:
+        raise ValueError(
+            f"{path} is not the file of revision {pinned['revision']} "
+            "(digest differs from huggingface/dataset/manifest.json)"
+        )
+
+
+def load_groups(folder: Path, group_by: str, dataset: dict[str, str]) -> dict[str, str]:
+    """Map series to networks or monitors from the same revision as the results."""
+    if group_by not in ("neighbor_id", "monitor_id"):
+        raise ValueError("Choose neighbor_id or monitor_id")
+    pinned = manifest()
+    if any(dataset.get(key) != pinned[key] for key in ("repo_id", "revision")):
+        raise ValueError("Results do not match the pinned dataset revision")
+    path = folder / "series.parquet"
+    _verify_file(path, pinned)
+    series = pd.read_parquet(path, columns=["series_id", group_by])
+    return series.set_index("series_id")[group_by].astype(str).to_dict()
+
+
 def ensure_dataset(folder: Path, download: bool = True) -> dict[str, Any]:
     """
     Make sure the dataset is in ``folder`` and matches the manifest.
@@ -114,12 +136,7 @@ def ensure_dataset(folder: Path, download: bool = True) -> dict[str, Any]:
             check=True,
         )
     for name in FILES:
-        digest = hashlib.sha256((folder / name).read_bytes()).hexdigest()
-        if digest != pinned["files"][name]["sha256"]:
-            raise ValueError(
-                f"{folder / name} is not the file of revision {pinned['revision']} "
-                "(digest differs from huggingface/dataset/manifest.json)"
-            )
+        _verify_file(folder / name, pinned)
     return {
         "repo_id": pinned["repo_id"],
         "revision": pinned["revision"],

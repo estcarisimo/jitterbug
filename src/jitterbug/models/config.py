@@ -40,7 +40,10 @@ class ChangePointDetectionConfig(BaseModel):
     algorithm : Literal['bcp', 'ruptures']
         Algorithm to use for change point detection.
     threshold : float
-        Threshold for change point detection sensitivity.
+        For BCP, each point must exceed this probability, even with a local mass threshold.
+    bcp_mass_threshold : float or None
+        Experimental. Also require the sum of BCP probabilities within two observed
+        bins on either side, including the point itself, to exceed this value.
     min_time_elapsed : int
         Minimum time in seconds between change points.
     max_change_points : Optional[int]
@@ -81,6 +84,13 @@ class ChangePointDetectionConfig(BaseModel):
             "restores the raw input of 2.6 and earlier, whose detections depend on the "
             "baseline level and on the unit."
         ),
+    )
+
+    bcp_mass_threshold: float | None = Field(
+        default=None,
+        ge=0,
+        lt=5,
+        description="Experimental BCP threshold on the expected number of changes in five bins",
     )
 
     @field_validator("threshold")
@@ -953,6 +963,36 @@ class JitterbugConfig(BaseSettings):
         default="json", description="Output format for results"
     )
     verbose: bool = Field(default=False, description="Enable verbose logging")
+
+    @classmethod
+    def from_profile(cls, name: str) -> "JitterbugConfig":
+        """
+        Create an editable configuration for 15-minute minimum RTTs in milliseconds.
+
+        Parameters
+        ----------
+        name : str
+            Use ``bocpd-balanced`` or ``bocpd-f1`` for streaming. Use ``bcp-local``
+            for the experimental offline detector.
+
+        Returns
+        -------
+        JitterbugConfig
+            The settings of the requested profile.
+        """
+        if name == "bcp-local":
+            return cls(
+                change_point_detection=ChangePointDetectionConfig(
+                    algorithm="bcp", threshold=0.01, bcp_mass_threshold=0.5
+                )
+            )
+        if name in ("bocpd-balanced", "bocpd-f1"):
+            return cls(
+                streaming=StreamingConfig(
+                    hazard_lambda=100 if name == "bocpd-balanced" else 25, prior_kappa=0.01
+                )
+            )
+        raise ValueError("Choose bocpd-balanced, bocpd-f1, or bcp-local")
 
     @classmethod
     def from_file(cls, config_path: Path) -> "JitterbugConfig":

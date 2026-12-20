@@ -36,6 +36,34 @@ change points and congested periods of every window, the planted trials, the
 configuration, the Jitterbug version and commit, the library versions) and
 `evaluation-results/<label>.md` (the tables below). The label defaults to the commit.
 
+### Holding out networks or monitors
+
+To compare the [Bayesian profiles](BAYESIAN_PROFILES.md), run the detectors once.
+Then reuse the saved days to change the grouping.
+
+```bash
+uv run python tools/evaluation/evaluate.py run --configs tools/evaluation/bayesian.yaml \
+    --skip-planted --label profiles
+uv run python tools/evaluation/evaluate.py cross-validate evaluation-results/profiles.json \
+    --mode online --group-by neighbor_id
+uv run python tools/evaluation/evaluate.py cross-validate evaluation-results/profiles.json \
+    --mode online --group-by monitor_id
+```
+
+Use `--mode offline` for the offline candidates. The command checks `series.parquet`
+against the same pinned dataset revision as the results. Use `--data FOLDER` on both
+commands if the files live elsewhere.
+
+Each fold holds out all series of one neighboring network or one monitor. The other
+groups choose the configuration with the highest day-level F1 for final inference.
+The first tied configuration in the results file wins. The JSON gives each candidate's
+training F1, the winner and its held-out scores. The pooled score counts every scored
+series-day once across folds. Only `congestion` and `no_congestion` days count.
+
+The comparison requires matching labels and days, no failed windows in the chosen
+mode and at least two groups with congestion days. Holding out a network can leave
+the same monitor on both sides of the split, and vice versa.
+
 ### Configurations
 
 `tools/evaluation/configs.yaml` names the configurations. Each one is a partial Jitterbug

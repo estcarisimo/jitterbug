@@ -42,6 +42,7 @@ nav:
   - Clustering mode: CLUSTERING_MODE.md
   - Runtime across releases: PERFORMANCE.md
   - Online mode: ONLINE_MODE.md
+  - Bayesian profiles: BAYESIAN_PROFILES.md
   - Evaluation: EVALUATION.md
   - API reference:
       - Analyzer: api/analyzer.md
@@ -105,6 +106,8 @@ plugins:
           - CLUSTERING_MODE.md: Non-sequential analysis by clustering intervals
           - PERFORMANCE.md: Runtime across releases
           - ONLINE_MODE.md: Streaming and replay back ends
+          - BAYESIAN_PROFILES.md: Choosing Bayesian settings for streaming and offline analysis
+          - EVALUATION.md: Comparing configurations and holding out networks or monitors
         API reference:
           - api/analyzer.md: JitterbugAnalyzer
           - api/config.md: JitterbugConfig and per-stage settings

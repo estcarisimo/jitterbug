@@ -715,3 +715,40 @@ class TestAlgorithmAvailability:
         for name in ("torch", "rbeast", "adtk"):
             with pytest.raises(ValidationError, match="algorithm"):
                 ChangePointDetectionConfig(algorithm=name)
+
+
+@pytest.mark.parametrize(
+    ("probs", "threshold", "mass", "indices"),
+    [
+        ([0.5], 0.1, 0.5, []),
+        ([0.5], 0.5, 0.4, []),
+        ([0.5, 0.25], 0.1, 0.5, [0, 1]),
+        ([0.5, 0.125, 0.5], 0.2, 1.0, [0, 2]),
+        ([0.5, 0.125, 0.125, 0.5], 0.2, 0.8, []),
+        ([0.5, 0.125, 0.125, 0.5], 0.2, None, [0, 3]),
+    ],
+)
+def test_bcp_local_sum(
+    monkeypatch: pytest.MonkeyPatch,
+    three_segment_min_rtt: MinimumRTTDataset,
+    probs: list[float],
+    threshold: float,
+    mass: float | None,
+    indices: list[int],
+) -> None:
+    pytest.importorskip("bayesian_changepoint_detection")
+    config = ChangePointDetectionConfig(
+        algorithm="bcp", threshold=threshold, bcp_mass_threshold=mass
+    )
+    detector = BayesianChangePointDetector(config)
+    monkeypatch.setattr(detector, "offline_changepoint_marginals", lambda *a, **kw: np.log(probs))
+    data = three_segment_min_rtt
+    points = detector.detect(data)
+    assert [p.epoch for p in points] == [data.measurements[i].epoch for i in indices]
+    assert [p.confidence for p in points] == pytest.approx([probs[i] for i in indices])
+
+
+@pytest.mark.parametrize("mass", [-0.01, 5, float("nan")])
+def test_bcp_local_invalid_threshold(mass: float) -> None:
+    with pytest.raises(ValueError):
+        ChangePointDetectionConfig(bcp_mass_threshold=mass)

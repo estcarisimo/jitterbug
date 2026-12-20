@@ -710,3 +710,36 @@ def test_override_helpers_keep_sources_and_deprecated_options_without_new_warnin
     assert final.data_processing.outlier_detection is False
     assert list(final.sources) == ["lab"]
     assert final.sources["lab"].query == "SELECT 1 AS epoch, 2.0 AS rtt"
+
+
+@pytest.mark.parametrize(("name", "hazard"), [("bocpd-balanced", 100), ("bocpd-f1", 25)])
+def test_streaming_profile(tmp_path: Path, name: str, hazard: int) -> None:
+    path = tmp_path / "profile.yaml"
+    result = runner.invoke(app, ["config", "--profile", name, "-o", str(path)])
+    assert result.exit_code == 0, result.output
+    config = JitterbugConfig.from_file(path)
+    expected = JitterbugConfig()
+    expected.streaming.hazard_lambda = hazard
+    expected.streaming.prior_kappa = 0.01
+    assert config == expected
+
+
+def test_offline_profile_and_overrides() -> None:
+    from jitterbug.cli.main import _apply_overrides
+
+    result = runner.invoke(app, ["config", "--profile", "bcp-local", "--format", "json"])
+    assert result.exit_code == 0, result.output
+    config = JitterbugConfig.model_validate_json(result.output)
+    assert config == _apply_overrides(
+        JitterbugConfig(), algorithm="bcp", threshold=0.01, bcp_mass_threshold=0.5
+    )
+    assert _apply_overrides(config, threshold=0).change_point_detection.bcp_mass_threshold == 0.5
+    assert JitterbugConfig().change_point_detection.bcp_mass_threshold is None
+    assert runner.invoke(app, ["config", "--profile", "bogus"]).exit_code == 2
+
+
+@pytest.mark.parametrize("command", ["analyze", "visualize"])
+def test_mass_option_requires_bcp(command: str) -> None:
+    result = runner.invoke(app, [command, str(EXAMPLE_CSV), "--bcp-mass-threshold", "0.5"])
+    assert result.exit_code != 0
+    assert "requires" in result.output, result.output

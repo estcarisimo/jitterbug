@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Generate a streaming configuration with `jitterbug config --profile bocpd-balanced`
+  or `--profile bocpd-f1`. On the evaluation dataset, the first flagged fewer quiet
+  days and the second detected more congested days. Python users can call
+  `JitterbugConfig.from_profile(name)`.
+- Try `--profile bcp-local` for offline analysis. The experimental
+  `change_point_detection.bcp_mass_threshold` adds a five-bin check to the point
+  threshold. Both `analyze` and `visualize` accept `--bcp-mass-threshold`.
+- Compare configurations on held-out networks or monitors with
+  `tools/evaluation/evaluate.py cross-validate` in a source checkout.
+
+All profiles are optional. See the [Bayesian profiles guide](https://estcarisimo.github.io/jitterbug/BAYESIAN_PROFILES/)
+for the measurements and commands.
+
 ## [2.9.0] - 2026-12-20
 
 ### Fixed

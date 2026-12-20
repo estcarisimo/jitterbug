@@ -78,6 +78,9 @@ jitterbug analyze examples/network_analysis/data/raw.csv \
 
 ### Bayesian Change Point Algorithm *(requires the `bcp` extra)*
 
+See [Bayesian profiles](BAYESIAN_PROFILES.md#offline-analysis) to try the experimental
+five-bin threshold with `analyze` or `visualize`.
+
 ```bash
 # First install the extra (from a clone):
 uv sync --extra bcp
