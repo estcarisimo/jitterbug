@@ -377,8 +377,14 @@ class BayesianChangePointDetector(BaseChangePointDetector):
                 log_marginals = log_marginals.detach().cpu().numpy()
             change_point_probs = np.exp(log_marginals)
 
-            # Find significant change points
-            significant_indices = np.where(change_point_probs > self.config.threshold)[0]
+            significant = change_point_probs > self.config.threshold
+            if self.config.bcp_mass_threshold is not None:
+                # The sum is an expected count. Keep the point probability for confidence
+                # and for comparisons between candidates that are too close together.
+                padded = np.pad(change_point_probs, 2)
+                mass = np.convolve(padded, np.ones(5), mode="valid")
+                significant &= mass > self.config.bcp_mass_threshold
+            significant_indices = np.flatnonzero(significant)
 
             # Convert to change points
             change_points = []

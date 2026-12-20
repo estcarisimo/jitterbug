@@ -140,6 +140,10 @@ jitterbug replay examples/network_analysis/data/raw.csv --method ks_test \
 
 On the paper dataset congestion onsets are reported 15 min after they start (median; 90 min at most); see [docs/ONLINE_MODE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ONLINE_MODE.md) for the method, the results on the paper dataset and the `streaming` configuration section.
 
+Try `jitterbug config --profile bocpd-balanced --output balanced.yaml` with
+`jitterbug replay rtts.csv --config balanced.yaml`. The [Bayesian profiles guide](https://estcarisimo.github.io/jitterbug/BAYESIAN_PROFILES/)
+compares two streaming settings and an experimental offline detector.
+
 ### Configuration files
 
 ```bash

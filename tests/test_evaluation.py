@@ -624,3 +624,94 @@ def test_profile_measures_the_default_detector_and_renders(tools: Any) -> None:
     assert "| ruptures | low-level | 192 |" in table
     assert "| torch | low-level | 11,520 | skipped | | | | | |" in table
     assert_allclose(profile.predicted_table_gb(11520, 6), 6.37, atol=0.01)
+
+
+def test_bayesian_candidates_match_public_profiles(tools: Any) -> None:
+    from jitterbug.models import JitterbugConfig
+
+    configs = tools.evaluate.load_configs(TOOLS / "bayesian.yaml", None)
+    for name in ("bocpd-balanced", "bocpd-f1", "bcp-local"):
+        assert tools.eval_runner.build_config(configs[name]) == JitterbugConfig.from_profile(name)
+
+
+def test_grouped_selection_uses_only_other_networks(tools: Any) -> None:
+    groups = {"a": "west", "b": "west", "c": "east"}
+    candidates = {
+        name: [
+            record(tools, "congestion", congested_bins=int(group == name), series_id=sid)
+            for sid, group in groups.items()
+        ]
+        for name in ("west", "east")
+    }
+    groups["d"] = "unscored"
+    for days in candidates.values():
+        days.append(record(tools, "uncorrelated", series_id="d"))
+    validate = tools.eval_scoring.grouped_validation
+    result = validate(candidates, groups)
+    assert [(f["group"], f["selected"]) for f in result["folds"]] == [
+        ("east", "west"),
+        ("west", "east"),
+    ]
+    assert result["pooled"]["fn"] == 3
+    assert result["pooled"]["f1"] == 0
+    ties = validate({"z": candidates["west"], "a": candidates["west"]}, groups)
+    assert all(f["selected"] == "z" for f in ties["folds"])
+    assert ties["pooled"]["f1"] == pytest.approx(0.8)
+
+
+def test_grouped_selection_rejects_incomparable_days(tools: Any) -> None:
+    validate = tools.eval_scoring.grouped_validation
+    groups = {"s1": "a", "s2": "b"}
+    first = record(tools, "congestion")
+    second = record(tools, "no_congestion", series_id="s2")
+    with pytest.raises(ValueError, match="same labeled days"):
+        validate({"a": [first, second], "b": [first]}, groups)
+    with pytest.raises(ValueError, match="same labeled days"):
+        validate({"a": [first, first]}, groups)
+    with pytest.raises(ValueError, match="two groups"):
+        validate({"a": [first]}, groups)
+    with pytest.raises(ValueError, match="No congestion"):
+        validate({"a": [first, second]}, groups)
+    with pytest.raises(ValueError, match="Missing group"):
+        validate({"a": [first, second]}, {})
+
+
+def test_cross_validate_uses_pinned_series_and_one_mode(
+    tools: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    pytest.importorskip("pyarrow")
+    path = tmp_path / "series.parquet"
+    pd.DataFrame(
+        {
+            "series_id": ["a", "b", "c"],
+            "neighbor_id": ["x", "x", "y"],
+            "monitor_id": ["1", "2", "3"],
+        }
+    ).to_parquet(path)
+    dataset = {"repo_id": "test", "revision": "v1"}
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    pinned = {**dataset, "files": {path.name: {"sha256": digest}}}
+    monkeypatch.setattr(tools.eval_data, "manifest", lambda: pinned)
+    days = [record(tools, "congestion", series_id=sid).to_dict() for sid in "abc"]
+    configs = {
+        "online": {"overrides": {"streaming": {}}, "failed_windows": 0, "days": days},
+        "offline": {"overrides": {}, "failed_windows": 1, "days": days},
+    }
+    file = tmp_path / "run.json"
+    file.write_text(json.dumps({"dataset": dataset, "schema": 1, "configs": configs}))
+    args = ["cross-validate", str(file), "--data", str(tmp_path), "--mode"]
+    cli = CliRunner()
+    for group, count in (("neighbor_id", 2), ("monitor_id", 3)):
+        result = cli.invoke(tools.evaluate.app, [*args, "online", "--group-by", group])
+        assert result.exit_code == 0, result.output
+        folds = json.loads(result.output)["folds"]
+        assert len(folds) == count
+        assert all(f["selected"] == "online" for f in folds)
+    assert "failed windows" in cli.invoke(tools.evaluate.app, [*args, "offline"]).output
+    pinned["revision"] = "v2"
+    assert "revision" in cli.invoke(tools.evaluate.app, [*args, "online"]).output
+    pinned["revision"] = "v1"
+    path.write_bytes(b"invalid")
+    assert cli.invoke(tools.evaluate.app, [*args, "online"]).exit_code == 2

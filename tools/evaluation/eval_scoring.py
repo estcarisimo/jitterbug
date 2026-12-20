@@ -632,3 +632,53 @@ def assemble_days(
             )
         )
     return records
+
+
+def grouped_validation(
+    candidates: Mapping[str, Sequence[DayRecord]], groups: Mapping[str, str]
+) -> dict[str, Any]:
+    """Choose by inference F1 outside each group and pool the held-out predictions.
+
+    All candidates must cover the same labeled days. In a tie, the first candidate wins.
+    """
+    if not candidates:
+        raise ValueError("No candidates to compare")
+    reference = None
+    by_group: dict[str, dict[str, list[DayRecord]]] = {}
+    for name, days in candidates.items():
+        labels = {(d.series_id, d.day): d.assertion for d in days}
+        if len(labels) != len(days) or (reference is not None and labels != reference):
+            raise ValueError(f"{name} must cover the same labeled days exactly once")
+        reference = labels
+        by_group[name] = {}
+        for day in days:
+            if day.assertion not in (POSITIVE, NEGATIVE):
+                continue
+            if day.series_id not in groups:
+                raise ValueError(f"Missing group for {day.series_id}")
+            by_group[name].setdefault(groups[day.series_id], []).append(day)
+
+    group_ids = sorted(next(iter(by_group.values())))
+    if len(group_ids) < 2:
+        raise ValueError("Need at least two groups with scored days")
+
+    def score(days: list[DayRecord]) -> dict[str, Any]:
+        return confusion(
+            [day.flagged("inference") for day in days],
+            [day.assertion == POSITIVE for day in days],
+        )
+
+    folds = []
+    held_out = []
+    for held in group_ids:
+        scores = {}
+        for name, partitions in by_group.items():
+            train = [day for group in group_ids if group != held for day in partitions[group]]
+            if not any(day.assertion == POSITIVE for day in train):
+                raise ValueError(f"No congestion days outside {held}")
+            scores[name] = score(train)["f1"]
+        winner = max(scores, key=scores.__getitem__)
+        test = by_group[winner][held]
+        held_out.extend(test)
+        folds.append({"group": held, "selected": winner, "train_f1": scores, "test": score(test)})
+    return {"folds": folds, "pooled": score(held_out)}

@@ -1,0 +1,13 @@
+# Among tied candidates, the first in file order wins.
+bcp:
+  change_point_detection: {algorithm: bcp}
+bcp-local:
+  change_point_detection: {algorithm: bcp, threshold: 0.01, bcp_mass_threshold: 0.5}
+bcp-sum:
+  change_point_detection: {algorithm: bcp, threshold: 0, bcp_mass_threshold: 0.5}
+bocpd:
+  streaming: {backend: bocpd}
+bocpd-balanced:
+  streaming: {backend: bocpd, prior_kappa: 0.01, hazard_lambda: 100}
+bocpd-f1:
+  streaming: {backend: bocpd, prior_kappa: 0.01, hazard_lambda: 25}

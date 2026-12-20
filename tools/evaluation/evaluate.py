@@ -389,6 +389,38 @@ def run(
 
 
 @app.command()
+def cross_validate(
+    file: Annotated[Path, typer.Argument(help="Results JSON from run.", exists=True)],
+    mode: Annotated[str, typer.Option(help="Compare offline or online configurations.")],
+    group_by: Annotated[
+        str, typer.Option(help="Hold out each neighbor_id or monitor_id.")
+    ] = "neighbor_id",
+    folder: Annotated[
+        Path, typer.Option("--data", help="Folder containing series.parquet.")
+    ] = data.DEFAULT_FOLDER,
+) -> None:
+    """Select by day-level F1 outside each group and print held-out scores as JSON."""
+    if mode not in ("online", "offline"):
+        raise typer.BadParameter("Choose online or offline", param_hint="--mode")
+    result = json.loads(file.read_text())
+    if result.get("schema") != SCHEMA:
+        raise typer.BadParameter(f"{file} is not a results file of this harness")
+    candidates = {}
+    for name, config in result["configs"].items():
+        if ("streaming" in config["overrides"]) != (mode == "online"):
+            continue
+        if config["failed_windows"]:
+            raise typer.BadParameter(f"{name} has failed windows")
+        candidates[name] = [scoring.DayRecord(**day) for day in config["days"]]
+    try:
+        groups = data.load_groups(folder, group_by, result["dataset"])
+        scores = scoring.grouped_validation(candidates, groups)
+    except (ValueError, FileNotFoundError) as error:
+        raise typer.BadParameter(str(error)) from error
+    typer.echo(json.dumps({"mode": mode, "group_by": group_by, **scores}, indent=2))
+
+
+@app.command()
 def report(
     files: Annotated[list[Path], typer.Argument(help="Results files of `run`.")],
     output: Annotated[Path | None, typer.Option(help="Write the Markdown here too.")] = None,

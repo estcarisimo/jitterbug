@@ -275,6 +275,7 @@ def _apply_overrides(
     method: str | None = None,
     algorithm: str | None = None,
     threshold: float | None = None,
+    bcp_mass_threshold: float | None = None,
     output_format: str | None = None,
     verbose: bool = False,
     mode: str | None = None,
@@ -293,6 +294,10 @@ def _apply_overrides(
         data["change_point_detection"]["algorithm"] = algorithm
     if threshold is not None:
         data["change_point_detection"]["threshold"] = threshold
+    if bcp_mass_threshold is not None:
+        if data["change_point_detection"]["algorithm"] != "bcp":
+            raise typer.BadParameter("--bcp-mass-threshold requires --algorithm bcp")
+        data["change_point_detection"]["bcp_mass_threshold"] = bcp_mass_threshold
     if output_format is not None:
         data["output_format"] = output_format
     if verbose:
@@ -388,6 +393,11 @@ def analyze(
     threshold: float | None = typer.Option(
         None, "--threshold", "-t", help="Change point detection threshold [default: 0.25]"
     ),
+    bcp_mass_threshold: float | None = typer.Option(
+        None,
+        "--bcp-mass-threshold",
+        help="Also require the five-bin BCP sum to exceed this value (experimental).",
+    ),
     mode: str | None = typer.Option(
         None,
         "--mode",
@@ -442,6 +452,7 @@ def analyze(
             method=method,
             algorithm=algorithm,
             threshold=threshold,
+            bcp_mass_threshold=bcp_mass_threshold,
             output_format=output_format,
             verbose=verbose,
             mode=mode,
@@ -558,6 +569,11 @@ def _analyze_grouped(
 
 @app.command()
 def config(
+    profile: str | None = typer.Option(
+        None,
+        "--profile",
+        help="Generate a bocpd-balanced, bocpd-f1, or experimental bcp-local template.",
+    ),
     template: bool = typer.Option(False, "--template", help="Generate a configuration template"),
     output: Path | None = typer.Option(
         None, "--output", "-o", help="Output file path for configuration template"
@@ -575,9 +591,13 @@ def config(
     • Generate JSON configuration:
       [cyan]jitterbug config --template --format json --output config.json[/cyan]
     """
-    if template:
-        # Create default configuration
-        default_config = JitterbugConfig()
+    if template or profile is not None:
+        try:
+            default_config = (
+                JitterbugConfig.from_profile(profile) if profile is not None else JitterbugConfig()
+            )
+        except ValueError as error:
+            raise typer.BadParameter(str(error), param_hint="--profile") from error
 
         if output:
             default_config.to_file(output)
@@ -801,6 +821,11 @@ def visualize(
     threshold: float | None = typer.Option(
         None, "--threshold", "-t", help="Change point detection threshold [default: 0.25]"
     ),
+    bcp_mass_threshold: float | None = typer.Option(
+        None,
+        "--bcp-mass-threshold",
+        help="Also require the five-bin BCP sum to exceed this value (experimental).",
+    ),
     mode: str | None = typer.Option(
         None,
         "--mode",
@@ -855,6 +880,7 @@ def visualize(
             method=method,
             algorithm=algorithm,
             threshold=threshold,
+            bcp_mass_threshold=bcp_mass_threshold,
             verbose=verbose,
             mode=mode,
             clustering_algorithm=clustering_algorithm,

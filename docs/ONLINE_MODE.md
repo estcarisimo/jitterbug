@@ -11,6 +11,9 @@ results on the paper dataset are pinned in `tests/test_paper_regression.py`
 below come from
 `jitterbug replay` and the tools described at the end.
 
+For alternatives to the default BOCPD settings, see [Bayesian profiles](BAYESIAN_PROFILES.md).
+The guide compares congested and quiet days flagged by each profile.
+
 ## How it works
 
 Two back ends share the same events and the same decision rule; `streaming.backend`
