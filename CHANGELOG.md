@@ -22,8 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`bcp`, dispersion, rerun every 4 bins), final verdicts later than 6 h go from 46 % to
   7 %, and the old chain left 556 periods without a final verdict where the new one leaves
   64. Agreement with the TSLP labels rises to that of the offline run (final F1 0.884 to
-  0.907; offline 0.906), and so does the share of days TSLP calls quiet that are flagged
-  (15.3 % to 17.8 %; offline 14.6 %).
+  0.907; offline 0.906). The share of days TSLP calls quiet that are flagged also rises,
+  from 15.3 % to 17.8 %, above the offline run's 14.6 %.
 
 ### Added
 
