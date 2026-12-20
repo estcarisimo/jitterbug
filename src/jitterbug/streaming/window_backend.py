@@ -339,6 +339,7 @@ class SlidingWindowJitterbug:
                         start_cp,
                     )
                     self._next_final_start = later[0] if later else None
+                    self._unjudged_runs = 0
                     if self._next_final_start == start_cp:
                         break
                     continue

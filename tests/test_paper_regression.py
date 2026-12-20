@@ -443,6 +443,21 @@ class TestSlidingWindowReplay:
         finals = [e for e in events if e.stage == "final"]
         assert max(e.delay for e in finals) <= 4 * 3600
 
+    def test_dispersion_final_verdicts_are_not_late(self) -> None:
+        """The same bound with jitter dispersion (17 of 36 later than 6 h up to 2.8)."""
+        from jitterbug.io import DataLoader
+        from jitterbug.models import StreamingConfig
+        from jitterbug.streaming import replay
+
+        config = JitterbugConfig(streaming=StreamingConfig(backend="window", rerun_every_bins=4))
+        config.change_point_detection.algorithm = "bcp"  # type: ignore[assignment]
+        config.jitter_analysis.method = "jitter_dispersion"  # type: ignore[assignment]
+        events = replay(DataLoader().load_from_file(RAW_CSV), config)
+        finals = [e for e in events if e.stage == "final"]
+        assert len(finals) == 36
+        assert sum(e.is_congested for e in finals) == 15
+        assert max(e.delay for e in finals) <= 4 * 3600
+
 
 @pytest.mark.skipif(
     importlib.util.find_spec("sklearn") is None, reason="clustering extra not installed"
