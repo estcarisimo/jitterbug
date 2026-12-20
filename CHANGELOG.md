@@ -18,7 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no dispersion value) is skipped after `stable_runs` reruns instead of holding the chain.
   On the paper dataset (`bcp`, KS test, rerun every 4 bins) the final verdicts later than
   6 h go from 18 of 36 (up to 58 h) to 0 of 37 (4 h at most), with the same 14 of 15
-  reference periods recovered and 1 spurious.
+  reference periods recovered and 1 spurious. On the 157 windows of the evaluation dataset
+  (`bcp`, dispersion, rerun every 4 bins), final verdicts later than 6 h go from 46 % to
+  7 %, and the old chain left 556 periods without a final verdict where the new one leaves
+  64. Agreement with the TSLP labels rises to that of the offline run (final F1 0.884 to
+  0.907; offline 0.906), and so does the share of days TSLP calls quiet that are flagged
+  (15.3 % to 17.8 %; offline 14.6 %).
 
 ### Added
 

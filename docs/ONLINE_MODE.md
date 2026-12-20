@@ -502,7 +502,13 @@ end takes for the same boundary. Up to 2.8 the chain of final verdicts looked fo
 detector period ending at the emitted change point and waited, in those cases, until the
 window had moved past: in the 4-bin KS row, 18 of 36 final verdicts came more than 6 h
 after their period ended, up to 58 h. Judging the emitted boundaries, every final verdict
-of the two 4-bin rows comes within 4 h of the end of its period, 3 h at the median. Change points and provisional verdicts
+of the two 4-bin rows comes within 4 h of the end of its period, 3 h at the median. On
+the 157 windows of the [evaluation dataset](EVALUATION.md) (dispersion, rerun every 4
+bins), the verdicts later than 6 h went from 46 % to 7 % of the final verdicts, and the
+periods left without one from 556 to 64. With more periods judged, the agreement with the
+TSLP labels is that of the offline run (final F1 0.907, offline 0.906, 0.884 before),
+and so is the cost: 17.8 % of the days TSLP calls quiet are flagged, against 14.6 %
+offline and 15.3 % before. Change points and provisional verdicts
 are not delayed. Rerunning every bin costs about
 0.1 s per bin on this data (BCP on 72 h), cheap for one path and not for thousands; the
 incremental detector costs a fraction of a millisecond per bin. The table is produced by
