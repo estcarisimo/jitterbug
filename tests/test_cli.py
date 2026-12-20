@@ -740,6 +740,8 @@ def test_offline_profile_and_overrides() -> None:
 
 @pytest.mark.parametrize("command", ["analyze", "visualize"])
 def test_mass_option_requires_bcp(command: str) -> None:
+    if command == "visualize":
+        pytest.importorskip("matplotlib")
     result = runner.invoke(app, [command, str(EXAMPLE_CSV), "--bcp-mass-threshold", "0.5"])
     assert result.exit_code != 0
     assert "requires" in result.output, result.output
