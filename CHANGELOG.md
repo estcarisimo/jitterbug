@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-20
+
 ### Added
 
 - Generate a streaming configuration with `jitterbug config --profile bocpd-balanced`
@@ -748,7 +750,8 @@ Typer CLI, optional REST API and visualization modules. See the
 Original implementation accompanying the paper *Jitterbug: A new framework for
 jitter-based congestion inference* (PAM 2022).
 
-[Unreleased]: https://github.com/estcarisimo/jitterbug/compare/v2.9.0...HEAD
+[Unreleased]: https://github.com/estcarisimo/jitterbug/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/estcarisimo/jitterbug/compare/v2.9.0...v2.10.0
 [2.9.0]: https://github.com/estcarisimo/jitterbug/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/estcarisimo/jitterbug/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/estcarisimo/jitterbug/compare/v2.6.0...v2.7.0

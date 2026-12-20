@@ -15,7 +15,7 @@ keywords:
   - jitter
   - change-point detection
 license: MIT
-version: 2.9.0
+version: 2.10.0
 date-released: "2026-12-20"
 repository-code: "https://github.com/estcarisimo/jitterbug"
 preferred-citation:
