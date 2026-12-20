@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `streaming.standardize` (off by default) and `streaming.standardize_warmup_bins` (96):
+  the incremental online detector (`backend: bocpd`) can run on `(x - center) / scale`,
+  with the median and the robust noise scale of the first day of the stream, the estimator
+  the offline `bcp` detector uses. Its prior on the noise variance is fixed, so with the
+  raw input what it reports depends on the unit: the paper dataset gives 33 change points
+  in milliseconds and 3 in seconds (#108); standardized, 33 in every unit and offset. On
+  the 157 windows of the evaluation dataset the agreement with the TSLP labels does not
+  change (final F1 0.870 and 0.871; days TSLP calls quiet that are flagged, 23.7 % and
+  23.9 %), and change points inside the warm-up are reported only when it ends, so the
+  option stays off. Nothing changes when it is off: the replay of the paper dataset is
+  identical to 2.8.0.
+- The evaluation harness (`tools/evaluation/`) evaluates the online back ends: a
+  configuration with a `streaming` section is replayed sample by sample, and the report
+  adds when change points and final verdicts were emitted and the run time of each window
+  (`--fresh-processes` adds its peak memory). `tools/evaluation/tcpd_online.py` scores the
+  online back ends on the annotated series of the Turing Change Point Dataset with the
+  benchmark of the `bayesian-changepoint` repository.
+
 ### Changed
 
 - A period longer than 48 hours needs a latency jump of more than 2 ms to be inferred as

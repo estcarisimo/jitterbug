@@ -439,6 +439,21 @@ class StreamingConfig(BaseModel):
         Normal-Gamma prior of the Student-t predictive (see ``online_likelihoods.StudentT``).
     prior_mu : float or None
         Prior mean; ``None`` uses the first minimum RTT seen.
+    standardize : bool
+        ``bocpd`` back end only. Run the detector on ``(x - center) / scale``, with the
+        median and the robust noise scale (``detection.algorithms.robust_location_scale``)
+        of the first ``standardize_warmup_bins`` minimum-RTT bins, so that detection does
+        not depend on the unit of the RTT or on the noise level of the path. The two
+        numbers are fixed once known. Until then the detector waits: change points inside
+        the warm-up are reported when it ends, and periods that close inside it get a final
+        verdict without a provisional one. Off by default: the detector gets the raw minimum
+        RTT, whose prior on the noise variance (``prior_alpha``, ``prior_beta``) assumes
+        milliseconds (see ``docs/ONLINE_MODE.md``).
+    standardize_warmup_bins : int
+        Bins the center and the noise scale are estimated from (``standardize``). The
+        default, 96 bins of 15 minutes, is one day. ``flush()`` before then ends the
+        warm-up for good: the bins seen so far set the center and the scale, and a stream
+        that continues afterward keeps them.
     min_ks_statistic : float
         Smallest Kolmogorov-Smirnov statistic that counts as a jitter change (effect-size
         guard, 0-1); ``0`` relies on the p-value only.
@@ -492,6 +507,17 @@ class StreamingConfig(BaseModel):
     prior_kappa: float = Field(default=1.0, gt=0, description="Normal prior precision on mean")
     prior_mu: float | None = Field(
         default=None, description="Prior mean; None uses the first minimum RTT seen"
+    )
+    standardize: bool = Field(
+        default=False,
+        description=(
+            "Standardize the minimum RTT with the median and a robust noise scale of the "
+            "first standardize_warmup_bins bins before the online Bayesian detector (bocpd), "
+            "so that detection does not depend on the unit. False feeds it the raw minimum RTT."
+        ),
+    )
+    standardize_warmup_bins: int = Field(
+        default=96, ge=2, description="Bins the noise scale is estimated from (standardize)"
     )
     min_ks_statistic: float = Field(
         default=0.0, ge=0, le=1, description="Smallest KS statistic that counts as a jitter change"

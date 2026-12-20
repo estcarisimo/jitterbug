@@ -132,6 +132,72 @@ def power_tables(results: list[dict[str, Any]], key: str = "onset") -> str:
     return "\n".join(parts)
 
 
+def _hours(seconds: float | None) -> str:
+    return "-" if seconds is None else f"{seconds / 3600:.2f}"
+
+
+def online_table(results: list[dict[str, Any]]) -> str:
+    """Return the reporting delays of the online configurations, in hours."""
+    header = [
+        "configuration",
+        "change points",
+        "CP delay: median (h)",
+        "p90",
+        "max",
+        "final verdicts",
+        "final delay: median (h)",
+        "p90",
+        "max",
+        "finals later than 6 h",
+    ]
+    rows = []
+    for name, config in _rows(results):
+        online = config.get("online")
+        if not online:
+            continue
+        points, finals = online["change_point_delay_s"], online["final_delay_s"]
+        rows.append(
+            [
+                name,
+                str(points["count"]),
+                *[_hours(points[key]) for key in ("median", "p90", "max")],
+                str(finals["count"]),
+                *[_hours(finals[key]) for key in ("median", "p90", "max")],
+                f"{online['late_finals']} ({_share(online['late_final_rate'])})",
+            ]
+        )
+    return _table(header, rows) if rows else ""
+
+
+def cost_table(results: list[dict[str, Any]]) -> str:
+    """Return the run time per window, and its peak memory when each ran in its own process."""
+    fresh = {result["label"] for result in results if result["settings"].get("fresh_processes")}
+    several = len(results) > 1
+    header = ["configuration", "seconds per window: median", "p90", "max", "all windows (s)"]
+    if fresh:
+        header += ["peak memory of the process (MB): median", "max"]
+    rows = []
+    for result in results:
+        for name, config in result["configs"].items():
+            cost = config.get("window_cost")
+            if not cost:
+                continue
+            seconds, memory = cost["seconds"], cost["peak_rss_mb"]
+            row = [
+                f"{result['label']}: {name}" if several else name,
+                *[_rate(seconds[key]) for key in ("median", "p90", "max")],
+                f"{config['seconds']:.0f}",
+            ]
+            if fresh:
+                measured = result["label"] in fresh
+                row += [
+                    f"{memory[key]:.0f}" if measured and memory[key] is not None else "-"
+                    for key in ("median", "max")
+                ]
+            rows.append(row)
+    return _table(header, rows) if rows else ""
+
+
 def render(results: list[dict[str, Any]]) -> str:
     """Return the whole Markdown report of one or more results files."""
     lines = ["# Jitterbug evaluation", ""]
@@ -168,6 +234,29 @@ def render(results: list[dict[str, Any]]) -> str:
         other_days_table(results),
         "",
     ]
+    online = online_table(results)
+    if online:
+        lines += [
+            "## Online back ends: when events are reported",
+            "",
+            "A replay feeds each window sample by sample. *CP delay*: from a change point to "
+            "the sample that reported it. *final delay*: from the end of a period to its "
+            "final verdict. The stream start, which every replay reports, is not counted.",
+            "",
+            online,
+            "",
+        ]
+    cost = cost_table(results)
+    if cost:
+        lines += [
+            "## Cost per window",
+            "",
+            "Wall-clock seconds of the analysis of one window (an online configuration "
+            "replays it sample by sample), with the workers of the run sharing the machine.",
+            "",
+            cost,
+            "",
+        ]
     tables = power_tables(results)
     if tables:
         settings = results[0]["settings"]
