@@ -267,7 +267,8 @@ What the warm-up costs:
   ends they are fed in order, so a change point inside it is reported then, at its own
   epoch, and a period that closed inside it gets its final verdict without a provisional
   one. With the default of 96 bins that is the first day of a stream. A finite stream that
-  ends earlier (`replay`, `stream` without `--follow`) is standardized with the bins it has.
+  ends earlier (`replay`, `stream` without `--follow`) is standardized with the bins it has:
+  `flush()` ends the warm-up for good, and samples pushed after it keep that scale.
 - **The scale is that of the first day.** A path whose noise changes for good later keeps
   the old scale. Restart the stream to estimate it again.
 

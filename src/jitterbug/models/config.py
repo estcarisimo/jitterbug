@@ -406,8 +406,9 @@ class StreamingConfig(BaseModel):
         milliseconds (see ``docs/ONLINE_MODE.md``).
     standardize_warmup_bins : int
         Bins the center and the noise scale are estimated from (``standardize``). The
-        default, 96 bins of 15 minutes, is one day. A finite stream that ends earlier is
-        standardized with the bins it has.
+        default, 96 bins of 15 minutes, is one day. ``flush()`` before then ends the
+        warm-up for good: the bins seen so far set the center and the scale, and a stream
+        that continues afterward keeps them.
     min_ks_statistic : float
         Smallest Kolmogorov-Smirnov statistic that counts as a jitter change (effect-size
         guard, 0-1); ``0`` relies on the p-value only.

@@ -76,6 +76,11 @@ class SlidingWindowJitterbug:
                 "streaming.revise_change_points only applies to the bocpd back end; "
                 "ignored with backend=window"
             )
+        if self.streaming.standardize:
+            logger.warning(
+                "streaming.standardize only applies to the bocpd back end; ignored with "
+                "backend=window (the offline detector has change_point_detection.bcp_standardize)"
+            )
         offline = self.config.model_copy(deep=True)
         offline.analysis_mode = "sequential"
         offline.verbose = False

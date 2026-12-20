@@ -748,6 +748,14 @@ def test_a_stream_shorter_than_the_warm_up_is_judged_at_flush() -> None:
     assert all(e.emitted_at == epochs[-1] for e in online.events[1:])
 
 
+def test_standardize_warns_with_the_window_backend(caplog: pytest.LogCaptureFixture) -> None:
+    from jitterbug.streaming import SlidingWindowJitterbug
+
+    with caplog.at_level("WARNING", logger="jitterbug.streaming"):
+        SlidingWindowJitterbug(_config(backend="window", standardize=True))
+    assert "streaming.standardize only applies to the bocpd back end" in caplog.text
+
+
 def test_a_constant_stream_is_centered_only() -> None:
     """No noise to estimate a scale from: the detector runs, and reports nothing."""
     from jitterbug.streaming import OnlineJitterbug
