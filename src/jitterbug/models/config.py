@@ -167,13 +167,36 @@ class LatencyJumpConfig(BaseModel):
     """
     Configuration for latency jump detection.
 
+    A period has a latency jump when its mean minimum RTT is above the previous period's
+    by more than a threshold. Periods longer than ``long_period_hours`` use
+    ``long_period_threshold`` when that is the larger one: a small level shift that
+    lasts for days is more often a route change than congestion, which comes and goes
+    with the traffic. The sequential mode applies the second threshold, and so does the
+    ``window`` online back end, which reruns it; the clustering mode and the ``bocpd``
+    online back end use ``threshold`` alone.
+
     Attributes
     ----------
     threshold : float
-        Threshold for latency jump detection.
+        Smallest rise of the mean minimum RTT (ms) that counts as a jump.
+    long_period_threshold : float | None
+        Smallest rise (ms) that counts as a jump for a period longer than
+        ``long_period_hours``. ``None`` uses ``threshold`` for every period, the
+        behavior up to 2.8.
+    long_period_hours : float
+        Duration (hours) above which ``long_period_threshold`` applies.
     """
 
     threshold: float = Field(default=0.5, gt=0, description="Threshold for latency jump detection")
+    long_period_threshold: float | None = Field(
+        default=2.0,
+        gt=0,
+        description="Latency jump threshold (ms) of periods longer than long_period_hours; "
+        "None uses threshold for every period",
+    )
+    long_period_hours: float = Field(
+        default=48.0, gt=0, description="Duration (hours) above which a period is long"
+    )
 
     @field_validator("threshold")
     @classmethod
@@ -181,6 +204,28 @@ class LatencyJumpConfig(BaseModel):
         if v <= 0:
             raise ValueError("Threshold must be positive")
         return v
+
+    def threshold_for(self, duration_seconds: float) -> float:
+        """
+        Return the jump threshold (ms) of a period of the given duration.
+
+        Parameters
+        ----------
+        duration_seconds : float
+            Time between the two change points that bound the period.
+
+        Returns
+        -------
+        float
+            ``threshold``, or ``long_period_threshold`` when the period is longer than
+            ``long_period_hours`` and that threshold is set and larger.
+        """
+        if (
+            self.long_period_threshold is not None
+            and duration_seconds > self.long_period_hours * 3600
+        ):
+            return max(self.threshold, self.long_period_threshold)
+        return self.threshold
 
     model_config = ConfigDict(validate_assignment=True)
 

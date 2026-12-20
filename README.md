@@ -265,6 +265,8 @@ jitter_analysis:
 
 latency_jump:
   threshold: 0.5               # minimum-RTT increase (ms) that counts as a jump
+  long_period_threshold: 2.0   # the same for periods longer than long_period_hours; null = threshold (<= 2.8)
+  long_period_hours: 48.0
 
 data_processing:
   minimum_interval_minutes: 15 # width of the minimum-RTT intervals
@@ -298,7 +300,7 @@ export JITTERBUG_OUTPUT_FORMAT=csv
 
 1. **Minimum-RTT intervals**: the raw samples are binned (15 min by default) and the minimum of each bin is kept, which removes most queueing noise.
 2. **Change point detection** on the minimum-RTT series marks the boundaries between periods.
-3. **Latency jump**: a period is a candidate if its mean minimum RTT rises above the previous period's by more than `latency_jump.threshold`.
+3. **Latency jump**: a period is a candidate if its mean minimum RTT rises above the previous period's by more than `latency_jump.threshold` (0.5 ms). A period longer than `latency_jump.long_period_hours` (48 h) needs a rise of more than `latency_jump.long_period_threshold` (2 ms), because a small level shift that lasts for days is more often a route change than congestion.
 4. **Jitter test**: jitter dispersion (variance of the filtered jitter series) or a KS test of the RTT distributions on both sides of the change point.
 5. **Congestion inference**: a period is congested when both tests agree; each result carries a confidence and the evidence behind it.
 

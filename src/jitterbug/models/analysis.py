@@ -59,7 +59,8 @@ class LatencyJump(BaseModel):
     magnitude : float
         Magnitude of the jump in RTT units.
     threshold : float
-        Threshold used for jump detection.
+        Threshold applied to this period: ``latency_jump.threshold``, or
+        ``latency_jump.long_period_threshold`` for a long period.
     """
 
     start_timestamp: datetime

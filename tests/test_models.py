@@ -19,6 +19,7 @@ from jitterbug.models import (
     JitterAnalysisConfig,
     JitterbugConfig,
     LatencyJump,
+    LatencyJumpConfig,
     MinimumRTTDataset,
     RTTDataset,
     RTTMeasurement,
@@ -310,6 +311,36 @@ class TestJitterbugConfig:
         # Test invalid moving average order
         with pytest.raises(ValueError, match="Moving average order must be even"):
             JitterAnalysisConfig(moving_average_order=5)  # Odd number
+
+
+class TestLatencyJumpConfig:
+    def test_defaults(self):
+        config = LatencyJumpConfig()
+        assert config.threshold == 0.5
+        assert config.long_period_threshold == 2.0
+        assert config.long_period_hours == 48.0
+
+    @pytest.mark.parametrize(
+        ("hours", "expected"),
+        [(1.0, 0.5), (48.0, 0.5), (48.25, 2.0), (500.0, 2.0)],
+    )
+    def test_threshold_for_switches_after_long_period_hours(self, hours, expected):
+        assert LatencyJumpConfig().threshold_for(hours * 3600) == expected
+
+    def test_none_uses_the_base_threshold_for_every_period(self):
+        config = LatencyJumpConfig(long_period_threshold=None)
+        assert config.threshold_for(500 * 3600) == 0.5
+
+    def test_long_period_threshold_never_lowers_the_base_threshold(self):
+        config = LatencyJumpConfig(threshold=5.0)
+        assert config.threshold_for(500 * 3600) == 5.0
+
+    @pytest.mark.parametrize(
+        "settings", [{"long_period_threshold": 0.0}, {"long_period_hours": 0.0}]
+    )
+    def test_rejects_non_positive_values(self, settings):
+        with pytest.raises(ValueError, match="greater than 0"):
+            LatencyJumpConfig(**settings)
 
 
 class TestInputConfig:

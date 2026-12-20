@@ -7,10 +7,25 @@ from numpy.testing import assert_allclose
 from jitterbug.analysis import CongestionInferenceAnalyzer, JitterAnalyzer, LatencyJumpAnalyzer
 from jitterbug.models import JitterAnalysisConfig, LatencyJumpConfig, MinimumRTTDataset, RTTDataset
 
-from .conftest import change_point_at, jitter, jump
+from .conftest import change_point_at, jitter, jump, make_measurements
 
 # Segment boundaries of the three_segment_* fixtures (indices into the min-RTT series).
 QUIET_END, LOUD_END, LAST = 30, 60, 89
+
+
+# Boundaries of long_shift_min_rtt: one day at 50 ms, three days at 51 ms, one day at 50 ms.
+BINS_PER_DAY = 96
+SHIFT_START, SHIFT_END, SHIFT_LAST = BINS_PER_DAY, 4 * BINS_PER_DAY, 5 * BINS_PER_DAY - 1
+
+
+@pytest.fixture
+def long_shift_min_rtt() -> MinimumRTTDataset:
+    """Five days of 15-minute bins with a 1 ms level shift that lasts three days."""
+    values = np.full(5 * BINS_PER_DAY, 50.0)
+    values[SHIFT_START:SHIFT_END] = 51.0
+    return MinimumRTTDataset(
+        measurements=make_measurements(values, step_seconds=900.0), interval_minutes=15
+    )
 
 
 def _boundaries(dataset: MinimumRTTDataset | RTTDataset, *indices: int) -> list:
@@ -40,6 +55,41 @@ class TestLatencyJumpAnalyzer:
         cps = _boundaries(three_segment_min_rtt, 0, QUIET_END, LOUD_END, LAST)
         assert [j.has_jump for j in strict.analyze(three_segment_min_rtt, cps)] == [False, False]
 
+    @pytest.mark.parametrize(
+        ("config", "expected_jump", "expected_threshold"),
+        [
+            (LatencyJumpConfig(), False, 2.0),
+            (LatencyJumpConfig(long_period_threshold=None), True, 0.5),
+            (LatencyJumpConfig(long_period_threshold=0.8), True, 0.8),
+            (LatencyJumpConfig(long_period_hours=100.0), True, 0.5),
+            (LatencyJumpConfig(threshold=3.0), False, 3.0),
+        ],
+        ids=["default", "disabled", "lower-long-threshold", "not-long-enough", "larger-base"],
+    )
+    def test_long_period_needs_the_larger_rise(
+        self,
+        long_shift_min_rtt: MinimumRTTDataset,
+        config: LatencyJumpConfig,
+        expected_jump: bool,
+        expected_threshold: float,
+    ) -> None:
+        cps = _boundaries(long_shift_min_rtt, 0, SHIFT_START, SHIFT_END, SHIFT_LAST)
+        shift, after = LatencyJumpAnalyzer(config).analyze(long_shift_min_rtt, cps)
+
+        assert_allclose(shift.magnitude, 1.0, atol=0.01)  # three days, 1 ms up
+        assert shift.has_jump is expected_jump
+        assert shift.threshold == expected_threshold
+        # The period after it lasts one day: the base threshold, whatever the setting.
+        assert after.threshold == config.threshold
+        assert after.has_jump is False
+
+    def test_short_period_keeps_the_base_threshold(
+        self, three_segment_min_rtt: MinimumRTTDataset
+    ) -> None:
+        cps = _boundaries(three_segment_min_rtt, 0, QUIET_END, LOUD_END, LAST)
+        jumps = LatencyJumpAnalyzer(LatencyJumpConfig()).analyze(three_segment_min_rtt, cps)
+        assert [j.threshold for j in jumps] == [0.5, 0.5]
+
     def test_statistics(self, three_segment_min_rtt: MinimumRTTDataset) -> None:
         analyzer = LatencyJumpAnalyzer(LatencyJumpConfig())
         cps = _boundaries(three_segment_min_rtt, 0, QUIET_END, LOUD_END, LAST)
@@ -47,6 +97,8 @@ class TestLatencyJumpAnalyzer:
         assert stats["total_periods"] == 2
         assert stats["jump_periods"] == 1
         assert_allclose(stats["max_magnitude"], 20.0, atol=1.0)
+        assert stats["threshold_used"] == 0.5
+        assert stats["long_period_threshold_used"] == 2.0
 
 
 class TestJitterAnalyzerDispersion:
@@ -119,6 +171,41 @@ class TestCongestionInferenceAnalyzer:
         assert [r.is_congested for r in result] == [True, False]
         assert result[0].confidence >= 0.8
         assert result[1].confidence == 0.0
+
+    @pytest.mark.parametrize(("long_period_threshold", "congested"), [(2.0, False), (None, True)])
+    def test_long_flat_period_with_a_small_rise_is_not_congested(
+        self,
+        analyzer: CongestionInferenceAnalyzer,
+        long_shift_min_rtt: MinimumRTTDataset,
+        long_period_threshold: float | None,
+        congested: bool,
+    ) -> None:
+        cps = _boundaries(long_shift_min_rtt, 0, SHIFT_START, SHIFT_END, SHIFT_LAST)
+        config = LatencyJumpConfig(long_period_threshold=long_period_threshold)
+        jumps = LatencyJumpAnalyzer(config).analyze(long_shift_min_rtt, cps)
+        jitters = [jitter(j.start_epoch, j.end_epoch, True) for j in jumps]
+        states = [r.is_congested for r in analyzer.infer(jumps, jitters)]
+        # Three days 1 ms above the baseline with a jitter change, then back down.
+        assert states == [congested, False]
+
+    @pytest.mark.parametrize(
+        ("magnitude", "threshold", "confidence"),
+        [(3.0, 0.5, 0.9), (3.0, 2.0, 0.8), (4.5, 2.0, 0.9)],
+        ids=["short-period", "long-period-below-twice", "long-period-above-twice"],
+    )
+    def test_confidence_bonus_is_twice_the_applied_threshold(
+        self,
+        analyzer: CongestionInferenceAnalyzer,
+        magnitude: float,
+        threshold: float,
+        confidence: float,
+    ) -> None:
+        congested = jump(0, 10, True, magnitude=magnitude).model_copy(
+            update={"threshold": threshold}
+        )
+        (result,) = analyzer.infer([congested], [jitter(0, 10, True)])
+        assert result.is_congested is True
+        assert result.confidence == pytest.approx(confidence)
 
     def test_jump_without_jitter_keeps_previous_state(
         self, analyzer: CongestionInferenceAnalyzer

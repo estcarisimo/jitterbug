@@ -29,6 +29,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A period longer than 48 hours needs a latency jump of more than 2 ms to be inferred as
+  congested, instead of the 0.5 ms of every other period (#110). The jump test looked at
+  neither the noise nor the length of a period, so a level shift of under one millisecond
+  between two change points could be reported as a week of congestion (171.75 h on a
+  0.77 ms rise in one series of the evaluation dataset). Two new settings,
+  `latency_jump.long_period_threshold` (2.0 ms) and `latency_jump.long_period_hours`
+  (48), control it; `long_period_threshold: null` uses `latency_jump.threshold` for every
+  period and reproduces 2.8.0. Each period's `latency_jump.threshold` in the results is
+  the threshold that was applied to it, and the confidence of a congested period gets its
+  +0.1 when the rise is above twice that threshold: a congested long period with a rise
+  of 2 to 4 ms now has confidence 0.8 instead of 0.9. On the evaluation dataset (`docs/EVALUATION.md`)
+  the `bcp` detector flags 58 of the 472 days that TSLP labels `no_congestion` instead of
+  69 (12.3% instead of 14.6%) and 814 of the 919 `congestion` days instead of 818
+  (F1 0.909 instead of 0.906); `ruptures` flags 40 instead of 53 and 557 instead of 561
+  (F1 0.735 instead of 0.732). Change point detection is not touched, and the paper
+  dataset has no congested period that long, so its results are the same: 22 periods and
+  11 congested with `ruptures`, 35 and 15 with `bcp`, 28 and 14 with
+  `bcp_standardize: false`. The sequential mode applies the setting, and with it the
+  `window` online back end; the clustering mode and the `bocpd` online back end do not.
 - The two Hugging Face demos (`huggingface/space/`, `huggingface/space-static/`) run
   Jitterbug 2.8.0, whose `bcp` detector calls `offline_changepoint_marginals`: the same
   results (35 periods, 15 congested on the paper dataset) in less time and memory. The run
