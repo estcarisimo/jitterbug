@@ -97,6 +97,8 @@ class TestLatencyJumpAnalyzer:
         assert stats["total_periods"] == 2
         assert stats["jump_periods"] == 1
         assert_allclose(stats["max_magnitude"], 20.0, atol=1.0)
+        assert stats["threshold_used"] == 0.5
+        assert stats["long_period_threshold_used"] == 2.0
 
 
 class TestJitterAnalyzerDispersion:
@@ -185,6 +187,25 @@ class TestCongestionInferenceAnalyzer:
         states = [r.is_congested for r in analyzer.infer(jumps, jitters)]
         # Three days 1 ms above the baseline with a jitter change, then back down.
         assert states == [congested, False]
+
+    @pytest.mark.parametrize(
+        ("magnitude", "threshold", "confidence"),
+        [(3.0, 0.5, 0.9), (3.0, 2.0, 0.8), (4.5, 2.0, 0.9)],
+        ids=["short-period", "long-period-below-twice", "long-period-above-twice"],
+    )
+    def test_confidence_bonus_is_twice_the_applied_threshold(
+        self,
+        analyzer: CongestionInferenceAnalyzer,
+        magnitude: float,
+        threshold: float,
+        confidence: float,
+    ) -> None:
+        congested = jump(0, 10, True, magnitude=magnitude).model_copy(
+            update={"threshold": threshold}
+        )
+        (result,) = analyzer.infer([congested], [jitter(0, 10, True)])
+        assert result.is_congested is True
+        assert result.confidence == pytest.approx(confidence)
 
     def test_jump_without_jitter_keeps_previous_state(
         self, analyzer: CongestionInferenceAnalyzer

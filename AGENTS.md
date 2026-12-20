@@ -170,7 +170,9 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   (2 ms; `null` = the behavior up to 2.8). `LatencyJumpConfig.threshold_for` is the only
   place that picks one. The sequential mode and the `window` online back end (which calls
   `LatencyJumpAnalyzer`) apply it; the clustering mode and `streaming/verdict.py` (`bocpd`)
-  read `threshold` alone. The paper dataset has no congested period that long, so its
+  read `threshold` alone, and so does `streaming/state_changes.py`, whose state changes are
+  not periods; leave them so. The confidence bonus of `CongestionInferenceAnalyzer`
+  compares with the applied threshold (`LatencyJump.threshold`). The paper dataset has no congested period that long, so its
   goldens do not depend on it; the tables of "Long periods" in `docs/EVALUATION.md` do.
 - `data_processing.min_samples_per_interval`, `outlier_detection` and `outlier_threshold`
   are deprecated no-ops (never read by any code): they warn when set and stay out of

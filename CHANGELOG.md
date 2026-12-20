@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `latency_jump.long_period_threshold` (2.0 ms) and `latency_jump.long_period_hours`
   (48), control it; `long_period_threshold: null` uses `latency_jump.threshold` for every
   period and reproduces 2.8.0. Each period's `latency_jump.threshold` in the results is
-  the threshold that was applied to it. On the evaluation dataset (`docs/EVALUATION.md`)
+  the threshold that was applied to it, and the confidence of a congested period gets its
+  +0.1 when the rise is above twice that threshold: a congested long period with a rise
+  of 2 to 4 ms now has confidence 0.8 instead of 0.9. On the evaluation dataset (`docs/EVALUATION.md`)
   the `bcp` detector flags 58 of the 472 days that TSLP labels `no_congestion` instead of
   69 (12.3% instead of 14.6%) and 814 of the 919 `congestion` days instead of 818
   (F1 0.909 instead of 0.906); `ruptures` flags 40 instead of 53 and 557 instead of 561

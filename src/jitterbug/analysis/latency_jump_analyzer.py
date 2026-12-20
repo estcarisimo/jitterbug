@@ -150,4 +150,5 @@ class LatencyJumpAnalyzer:
             "max_magnitude": float(np.max(magnitudes)) if magnitudes else 0.0,
             "min_magnitude": float(np.min(magnitudes)) if magnitudes else 0.0,
             "threshold_used": self.config.threshold,
+            "long_period_threshold_used": self.config.threshold_for(float("inf")),
         }
