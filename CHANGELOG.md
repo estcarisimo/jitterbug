@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-20
+
 ### Fixed
 
 - Final verdicts of the `window` online back end no longer stall (#107). The back end now
@@ -23,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   7 %, and the old chain left 556 periods without a final verdict where the new one leaves
   64. Agreement with the TSLP labels rises to that of the offline run (final F1 0.884 to
   0.907; offline 0.906). The share of days TSLP calls quiet that are flagged also rises,
-  from 15.3 % to 17.8 %, above the offline run's 14.6 %.
+  from 15.3 % to 17.8 %, above the offline run's 14.6 %. No setting restores the
+  2.8.0 matching; pin 2.8.0 to reproduce its verdicts.
 
 ### Added
 
@@ -730,7 +733,8 @@ Typer CLI, optional REST API and visualization modules. See the
 Original implementation accompanying the paper *Jitterbug: A new framework for
 jitter-based congestion inference* (PAM 2022).
 
-[Unreleased]: https://github.com/estcarisimo/jitterbug/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/estcarisimo/jitterbug/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/estcarisimo/jitterbug/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/estcarisimo/jitterbug/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/estcarisimo/jitterbug/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/estcarisimo/jitterbug/compare/v2.5.0...v2.6.0
