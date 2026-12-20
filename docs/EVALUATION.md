@@ -54,6 +54,41 @@ Add an entry, or pass your own file with `--configs`, to evaluate another thresh
 penalty, jitter method or any new option of `ChangePointDetectionConfig` or
 `JitterAnalysisConfig`. `--only NAME` (repeatable) runs some of them.
 
+### Online back ends
+
+A configuration with a `streaming` section is *online*: instead of analyzing a window in
+one call, the harness replays it sample by sample through the back end that section names
+(`jitterbug.streaming.replay`) and scores what the replay emitted.
+
+```yaml
+online-bocpd:
+  streaming: {backend: bocpd}
+  jitter_analysis: {method: jitter_dispersion}
+online-bocpd-std:
+  streaming: {backend: bocpd, standardize: true}
+  jitter_analysis: {method: jitter_dispersion}
+```
+
+- The change points are the `change_point` events, with revisions applied and without the
+  stream start, which every replay reports. The congested periods are the final verdicts
+  that are congested. Provisional verdicts are not scored.
+- Planted changes go through the back end as one sample per bin, so its minimum-RTT bins
+  are the planted values.
+- A table gives when events were reported: from a change point to the sample that reported
+  it, from the end of a period to its final verdict, and how many final verdicts came more
+  than 6 hours late.
+- Each window starts a new stream, so the first period of every window is the baseline and
+  a warm-up (`streaming.standardize_warmup_bins`) is spent once per window.
+
+Every run also reports the seconds each window took. With `--fresh-processes` each window
+and host runs in its own process, and the table adds the peak resident memory of that
+process (the interpreter and the libraries included).
+
+`configs.yaml` holds the `window` back end too (`online-window`: `bcp` on a trailing
+72 hours, rerun every hour). It reruns the offline pipeline hundreds of times per window:
+budget about 2 CPU minutes per window, and leave it out of a run with `--only` when you do
+not need it.
+
 ### Another checkout, and before/after tables
 
 The harness uses the public API only (`JitterbugConfig`, `JitterbugAnalyzer`,
@@ -153,6 +188,28 @@ each `congestion` day by its `congested_intervals`.
 Change points per series-day (every day with data, labeled or not) and the number of
 series without a single change point; the JSON lists them, and those among them that have
 `congestion` days.
+
+### An annotated benchmark for the online detector (TCPD)
+
+The dataset's labels do not say where changes are. The Turing Change Point Dataset (van den
+Burg and Williams, 2020) does: real series, not RTT, with the change points five annotators
+marked. `tools/evaluation/tcpd_online.py` runs the online configurations on its univariate
+series and scores them with TCPDBench's F1 (margin 5) and covering metrics. The loader and
+the metrics are those of the benchmark of the `bayesian-changepoint` repository, whose
+`benchmarks` folder the script takes as an argument (it is not part of the installed
+package):
+
+```bash
+git clone https://github.com/estcarisimo/bayesian_changepoint_detection
+uv run python tools/evaluation/tcpd_online.py \
+    --benchmarks bayesian_changepoint_detection/benchmarks \
+    --only online-bocpd --only online-bocpd-std
+```
+
+Each series runs twice: as TCPDBench's loader gives it (zero mean, unit variance) and in
+its own unit. The table reports the mean scores and the number of series whose reported
+locations differ from the first configuration's. The scores say how the detector's settings
+behave on annotated changes of other kinds of series, not how Jitterbug infers congestion.
 
 ## What each measure can and cannot show
 
