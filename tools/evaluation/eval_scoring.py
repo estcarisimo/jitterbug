@@ -276,6 +276,68 @@ def detection_counts(
 
 
 # --------------------------------------------------------------------------- planted changes
+def _distribution(values: Sequence[float]) -> dict[str, Any]:
+    """Count, median, 90th percentile and maximum of ``values`` (``None`` when empty)."""
+    if not len(values):
+        return {"count": 0, "median": None, "p90": None, "max": None}
+    return {
+        "count": len(values),
+        "median": float(np.median(values)),
+        "p90": float(np.percentile(values, 90)),
+        "max": float(np.max(values)),
+    }
+
+
+LATE_SECONDS = 6 * 3600
+"""A final verdict emitted this long after its period ended counts as late."""
+
+
+def online_summary(windows: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """
+    Summarize the reporting delays of an online configuration over every window.
+
+    Parameters
+    ----------
+    windows : Sequence[Mapping[str, Any]]
+        Window records; those of an online configuration hold ``change_point_delays`` and
+        ``final_delays`` in seconds.
+
+    Returns
+    -------
+    dict[str, Any] or None
+        ``change_point_delay_s`` and ``final_delay_s`` (count, median, p90, max),
+        ``late_finals`` (final verdicts more than ``LATE_SECONDS`` after the end of their
+        period) and ``late_final_rate``; ``None`` for an offline configuration.
+    """
+    if not any("final_delays" in window for window in windows):
+        return None
+    points = [d for window in windows for d in window.get("change_point_delays", [])]
+    finals = [d for window in windows for d in window.get("final_delays", [])]
+    late = sum(delay > LATE_SECONDS for delay in finals)
+    return {
+        "change_point_delay_s": _distribution(points),
+        "final_delay_s": _distribution(finals),
+        "late_finals": late,
+        "late_final_rate": _ratio(late, len(finals)),
+    }
+
+
+def window_cost(windows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """
+    Run time and peak memory per window (median, p90, max) of one configuration.
+
+    ``peak_rss_mb`` is the peak of the worker process, so it describes a window only when
+    every window ran in its own process (``evaluate.py run --fresh-processes``).
+    """
+    good = [window for window in windows if not window.get("error")]
+    return {
+        "seconds": _distribution([window["seconds"] for window in good]),
+        "peak_rss_mb": _distribution(
+            [window["peak_rss_mb"] for window in good if "peak_rss_mb" in window]
+        ),
+    }
+
+
 def robust_sigma(values: np.ndarray) -> float:
     """Return the noise scale of a quiet stretch: 1.4826 times its median absolute deviation."""
     values = np.asarray(values, dtype=float)

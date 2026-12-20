@@ -175,6 +175,8 @@ def score_config(
             change_points, {sid: len(found) for sid, found in days.items()}, records
         ),
         "congested_periods": sum(len(o["congested"]) for o in outputs),
+        "online": scoring.online_summary(outputs),
+        "window_cost": scoring.window_cost(outputs),
         "failed_windows": len(errors),
         "errors": errors,
         "seconds": sum(o["seconds"] for o in outputs),
@@ -246,6 +248,10 @@ def run(
         1, (os.cpu_count() or 2) - 1
     ),
     download: Annotated[bool, typer.Option(help="Fetch the dataset if it is missing.")] = True,
+    fresh_processes: Annotated[
+        bool,
+        typer.Option(help="One window or host per worker process, to measure peak memory."),
+    ] = False,
 ) -> None:
     """Run every measure for every configuration and write the JSON and Markdown results."""
     if jitterbug_src is not None:
@@ -302,6 +308,7 @@ def run(
         "hosts_per_series": hosts_per_series,
         "tolerance_bins": tolerance_bins,
         "seed": seed,
+        "fresh_processes": fresh_processes,
         **grid,
     }
     _say(
@@ -313,7 +320,10 @@ def run(
     keys = {name: runner.detection_key(overrides) for name, overrides in configs.items()}
     first_with_key = {key: name for name, key in reversed(keys.items())}
     with ProcessPoolExecutor(
-        max_workers=workers, mp_context=get_context("spawn"), initializer=runner.init_worker
+        max_workers=workers,
+        mp_context=get_context("spawn"),
+        initializer=runner.init_worker,
+        max_tasks_per_child=1 if fresh_processes else None,
     ) as pool:
         window_jobs = {
             pool.submit(runner.analyze_window, overrides, window): (name, position)

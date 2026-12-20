@@ -26,6 +26,7 @@ MODULES = (
     "eval_runner",
     "evaluate",
     "profile_bcp",
+    "tcpd_online",
 )
 DAY = 86_400
 DAY0 = 17_000  # 2016-07-18, a day index
@@ -485,6 +486,120 @@ def test_configs_file_is_valid_and_names_both_detectors(tools: Any) -> None:
     assert list(tools.evaluate.load_configs(tools.evaluate.DEFAULT_CONFIGS, ["bcp"])) == ["bcp"]
     keys = {name: tools.eval_runner.detection_key(overrides) for name, overrides in configs.items()}
     assert keys["bcp"] == keys["bcp-ks"] != keys["ruptures"] == keys["ruptures-ks"]
+    online = {name for name, overrides in configs.items() if tools.eval_runner.is_online(overrides)}
+    assert online == {name for name in configs if name.startswith("online-")}
+    assert keys["online-bocpd"] == keys["online-bocpd-ks"] != keys["online-bocpd-std"]
+    assert keys["online-bocpd"] != keys["ruptures"]  # same detector settings, another back end
+
+
+# ---------------------------------------------------------------------------- online back ends
+def _event(kind: str, emitted_at: float, start: float, **more: Any) -> Any:
+    from jitterbug.streaming import StreamingEvent
+
+    return StreamingEvent(kind=kind, emitted_at=emitted_at, start_epoch=start, **more)  # type: ignore[arg-type]
+
+
+def test_online_outcome_applies_revisions_and_leaves_the_stream_start_out(tools: Any) -> None:
+    final = {"stage": "final"}
+    events = [
+        _event("change_point", 900, 0),  # the stream start
+        _event("change_point", 9_900, 9_000),
+        _event("verdict", 9_900, 0, end_epoch=9_000, is_congested=False, **final),
+        _event("revision", 11_700, 9_900, revised_from=9_000),
+        _event("verdict", 12_000, 9_900, stage="provisional", is_congested=True),
+        _event("change_point", 20_700, 18_000),
+        _event("verdict", 20_700, 9_900, end_epoch=18_000, is_congested=True, **final),
+    ]
+    assert tools.eval_runner.online_outcome(events) == {
+        "change_points": [9_900.0, 18_000.0],
+        "congested": [[9_900.0, 18_000.0]],
+        "periods": 2,
+        "change_point_delays": [900.0, 2_700.0],
+        "final_delays": [900.0, 2_700.0],
+    }
+
+
+def test_online_summary_and_window_cost(tools: Any) -> None:
+    hour = 3600.0
+    windows = [
+        {"change_point_delays": [900.0], "final_delays": [hour, 7 * hour], "seconds": 2.0},
+        {"change_point_delays": [], "final_delays": [3 * hour], "seconds": 4.0, "peak_rss_mb": 300},
+        {"change_point_delays": [], "final_delays": [], "seconds": 9.0, "error": "boom"},
+    ]
+    summary = tools.eval_scoring.online_summary(windows)
+    assert summary["change_point_delay_s"] == {"count": 1, "median": 900, "p90": 900, "max": 900}
+    assert summary["final_delay_s"]["median"] == 3 * hour
+    assert (summary["late_finals"], summary["final_delay_s"]["count"]) == (1, 3)
+    assert_allclose(summary["late_final_rate"], 1 / 3)
+    assert tools.eval_scoring.online_summary([{"seconds": 1.0}]) is None  # offline
+    cost = tools.eval_scoring.window_cost(windows)
+    assert (cost["seconds"]["count"], cost["seconds"]["median"]) == (2, 3.0)  # no failed window
+    assert cost["peak_rss_mb"] == {"count": 1, "median": 300, "p90": 300, "max": 300}
+
+
+def test_run_replays_an_online_configuration(
+    tools: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A configuration with a ``streaming`` section is replayed; its events are scored."""
+    rtt, labels = synthetic_tables()
+    monkeypatch.setattr(
+        tools.eval_data,
+        "ensure_dataset",
+        lambda folder, download: {"repo_id": "synthetic", "revision": "test", "folder": "-"},
+    )
+    monkeypatch.setattr(tools.eval_data, "load_tables", lambda folder: (rtt, labels))
+    configs = tmp_path / "configs.yaml"
+    # The window back end with the default detector needs no extra.
+    configs.write_text(
+        "window:\n  streaming: {backend: window, rerun_every_bins: 8}\n"
+        "  jitter_analysis: {method: ks_test}\n"
+    )
+    arguments = ["run", "--configs", str(configs), "--output-dir", str(tmp_path), "--quick"]
+    arguments += ["--label", "online", "--workers", "1", "--max-hosts", "1", "--fresh-processes"]
+    done = CliRunner().invoke(tools.evaluate.app, arguments)
+    assert done.exit_code == 0, done.output
+
+    result = json.loads((tmp_path / "online.json").read_text())["configs"]["window"]
+    assert result["failed_windows"] == 0
+    assert result["agreement"]["change_points"]["recall"] == 1
+    assert len(result["windows"][0]["change_points"]) == 4  # the stream start is not counted
+    online = result["online"]
+    assert online["change_point_delay_s"]["count"] == 4
+    assert 0 < online["change_point_delay_s"]["median"] <= 6 * 3600
+    assert (online["final_delay_s"]["count"], result["congested_periods"]) == (3, 2)
+    assert result["window_cost"]["peak_rss_mb"]["max"] > 0
+    tall = [r for r in result["planted"]["power"] if r["unit"] == "ms" and r["height"] == 15]
+    assert tall and all(r["onset"] == 1 for r in tall)
+    markdown = (tmp_path / "online.md").read_text()
+    assert "## Online back ends: when events are reported" in markdown
+    assert "peak memory of the process (MB)" in markdown
+
+
+def test_offline_report_has_no_online_table(tools: Any) -> None:
+    assert (
+        tools.eval_report.online_table([{"label": "x", "configs": {"a": {"online": None}}}]) == ""
+    )
+
+
+def test_tcpd_detect_reports_the_index_of_a_step_and_renders(tools: Any) -> None:
+    overrides = {"streaming": {"backend": "window", "rerun_every_bins": 8}}
+    values = np.random.default_rng(5).normal(0.0, 1.0, 240)
+    values[120:] += 12.0  # negative values too: the series is shifted before it is pushed
+    found = tools.tcpd_online.detect(overrides, values)
+    assert len(found) == 1 and abs(found[0] - 120) <= 2
+
+    scores = {"f1": 0.5, "cover": 0.25, "cps": [3]}
+    moved = {**scores, "cps": [4]}
+    results = {
+        "configs": {"a": {}, "b": {}},
+        "series_scored": 1,
+        "series": {
+            "nile": {"standardized": {"a": scores, "b": moved}, "raw": {"a": scores, "b": scores}}
+        },
+    }
+    table = tools.tcpd_online.render(results)
+    assert "| standardized | b | 0.500 | 0.250 | 1 | 1 |" in table
+    assert "| raw | b | 0.500 | 0.250 | 1 | 0 |" in table
 
 
 # ---------------------------------------------------------------------------- profiling

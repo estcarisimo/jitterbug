@@ -141,6 +141,8 @@ streaming:
   decision: map                    # map | lag | window   (bocpd)
   hazard_lambda: 50                # expected run length, in bins   (bocpd)
   max_run_length: 1000             # run lengths kept by the detector   (bocpd)
+  standardize: false               # detector input in noise units, see below   (bocpd)
+  standardize_warmup_bins: 96      # bins the noise scale comes from   (bocpd)
   window_hours: 72                 # trailing window   (window)
   rerun_every_bins: 1              # closed bins between reruns   (window)
   stable_runs: 2                   # identical reruns before emitting   (window)
@@ -227,6 +229,77 @@ Two findings from the parameter sweep:
 
 Caveats: one path over 15 days, and the metric is agreement with the offline method, not
 ground truth. The stream's first period is taken as the baseline.
+
+## The unit of the detector's input
+
+The incremental detector has a fixed prior on the noise variance (`prior_alpha`,
+`prior_beta`), so what it reports depends on the unit of its input. Its prior mean follows
+the data (`prior_mu: null` is the first minimum RTT), so the level does not matter. The
+paper dataset, replayed as it is, with 100 ms added, and in other units (the latency jump
+threshold converted to the same unit):
+
+| input | change points, raw input | congested periods | change points, `standardize: true` | congested periods |
+|---|---|---|---|---|
+| milliseconds | 33 | 15 | 33 | 15 |
+| milliseconds + 100 | 33 | 15 | 33 | 15 |
+| seconds (× 0.001) | 3 | 0 | 33 | 15 |
+| × 0.1 | 33 | 15 | 33 | 15 |
+| × 10 | 35 | 17 | 33 | 15 |
+| × 7, + 500 | 34 | 16 | 33 | 15 |
+
+Every loader converts RTTs to milliseconds, and the prior suits the noise of most paths in
+that unit, so the dependence is latent: it shows when a path's noise is far from 1 ms, or
+when `OnlineJitterbug.push` is given another unit.
+
+`streaming.standardize: true` runs the detector on `(x - center) / scale` instead. The
+center is the median and the scale the robust noise scale of the first
+`standardize_warmup_bins` minimum-RTT bins: 1.4826 times the median absolute deviation of
+their first differences, divided by √2, with the fallbacks of
+`jitterbug.detection.algorithms.robust_location_scale`, the estimator the offline `bcp`
+detector applies to the whole series. An online detector cannot see the whole series, so
+the two numbers come from a warm-up and are then fixed: the detector's state is in the
+units of its input, and a scale that moved would move every past value with it. Only the
+detector's input is transformed; epochs, jump magnitudes and verdicts stay in milliseconds.
+
+What the warm-up costs:
+
+- **Nothing is reported before it ends.** The bins wait in a buffer. When the warm-up
+  ends they are fed in order, so a change point inside it is reported then, at its own
+  epoch, and a period that closed inside it gets its final verdict without a provisional
+  one. With the default of 96 bins that is the first day of a stream. A finite stream that
+  ends earlier (`replay`, `stream` without `--follow`) is standardized with the bins it has:
+  `flush()` ends the warm-up for good, and samples pushed after it keep that scale.
+- **The scale is that of the first day.** A path whose noise changes for good later keeps
+  the old scale. Restart the stream to estimate it again.
+
+Measured on the 157 windows of 15 days of the evaluation dataset
+([Evaluation](EVALUATION.md); each window is a new stream, so each pays the warm-up once):
+
+| | raw input (default) | `standardize: true` |
+|---|---|---|
+| Windows whose change points are the same in seconds as in milliseconds | 0 of 157 | 157 of 157 |
+| Windows whose change points are the same in microseconds as in milliseconds | 2 of 157 | 157 of 157 |
+| Final P / R / F1 against the TSLP labels, dispersion | 0.876 / 0.864 / 0.870 | 0.876 / 0.866 / 0.871 |
+| Days TSLP calls quiet that are flagged, dispersion | 23.7 % | 23.9 % |
+| Final P / R / F1, KS test | 0.963 / 0.477 / 0.638 | 0.959 / 0.478 / 0.638 |
+| Days TSLP calls quiet that are flagged, KS test | 3.6 % | 4.0 % |
+| Days TSLP calls quiet with a change point | 65.0 % | 67.8 % |
+| Change points reported more than 6 h late | 148 | 581 (436 in the first day) |
+| The same, after the first day of each window | 130 | 145 |
+| CPU seconds per window, detector only | 1.39 | 1.38 |
+
+The TSLP labels are the output of another method, not ground truth: the rows compare two
+methods. A planted step or episode is detected as often with either input (the tables of
+`evaluate.py run` with the `online-bocpd` and `online-bocpd-std` configurations). On the
+annotated series of the Turing Change Point Dataset
+(`tools/evaluation/tcpd_online.py`), the standardized input gives F1 0.562 and cover 0.538 in
+every unit; the raw input gives 0.561 and 0.547 in each series' own unit, and 0.596 and
+0.576 once the series is scaled to unit variance, the scale its prior suits.
+
+So the option removes the dependence on the unit without changing what the detector finds
+on RTT in milliseconds, at the cost of a day of silence at the start of each stream. It is
+off by default for that reason and because RTTs always reach the detector in milliseconds;
+turn it on for paths whose noise is far from 1 ms, or when the stream is in another unit.
 
 ## Change point revisions
 

@@ -661,3 +661,107 @@ def test_score_applies_revisions(tmp_path) -> None:
     assert s["boundaries_within_5min"] == 3  # the revised change point is at the onset
     assert s["recovered"] == 1
     assert s["spurious"] == 0
+
+
+# ---------------------------------------------------------------- standardized detector input
+def _change_points_and_verdicts(
+    epochs: np.ndarray, rtts: np.ndarray, config: JitterbugConfig
+) -> tuple[list[float], list[bool]]:
+    from jitterbug.streaming import OnlineJitterbug
+
+    online = OnlineJitterbug(config)
+    for e, r in zip(epochs, rtts, strict=True):
+        online.push(float(e), float(r))
+    online.flush()
+    finals = [e for e in online.events if e.kind == "verdict" and e.stage == "final"]
+    return list(online.change_points), [bool(e.is_congested) for e in finals]
+
+
+@pytest.mark.parametrize(
+    ("factor", "offset"),
+    [(1e-3, 0.0), (10.0, 0.0), (1e3, 0.0), (1.0, 100.0), (7.0, 250.0)],
+    ids=["seconds", "times-10", "microseconds", "plus-100-ms", "times-7-plus-250"],
+)
+def test_detection_does_not_depend_on_the_unit_or_the_level(factor: float, offset: float) -> None:
+    epochs, rtts = _synthetic(np.random.default_rng(0))
+    reference = _change_points_and_verdicts(epochs, rtts, _config(standardize=True))
+    assert len(reference[0]) >= 3  # the stream start and the two edges, at least
+
+    config = _config(standardize=True)
+    config.latency_jump.threshold *= factor  # the jump threshold is in the unit of the data
+    assert _change_points_and_verdicts(epochs, rtts * factor + offset, config) == reference
+
+
+def test_raw_input_depends_on_the_unit() -> None:
+    """``standardize: false`` is the detector input up to 2.8, unit dependence included."""
+    epochs, rtts = _synthetic(np.random.default_rng(0))
+    in_ms, _ = _change_points_and_verdicts(epochs, rtts, _config(standardize=False))
+    in_us, _ = _change_points_and_verdicts(epochs, rtts * 1e3, _config(standardize=False))
+    assert len(in_ms) == 3
+    assert in_us != in_ms
+
+
+def test_prior_mu_is_in_the_unit_of_the_data() -> None:
+    epochs, rtts = _synthetic(np.random.default_rng(0))
+    in_ms = _change_points_and_verdicts(epochs, rtts, _config(standardize=True, prior_mu=10.0))
+    config = _config(standardize=True, prior_mu=10_000.0)
+    config.latency_jump.threshold *= 1e3
+    assert _change_points_and_verdicts(epochs, rtts * 1e3, config) == in_ms
+
+
+def test_change_points_wait_for_the_warm_up_and_are_then_reported() -> None:
+    """A change inside the warm-up is found when the warm-up ends, at its own epoch."""
+    from jitterbug.streaming import OnlineJitterbug
+
+    rng = np.random.default_rng(3)
+    start = 1_700_000_100.0 - 1_700_000_100.0 % INTERVAL_S
+    n_bins, step_bin, warmup = 60, 20, 40
+    epochs = start + np.arange(n_bins) * float(INTERVAL_S)  # one sample per bin
+    rtts = 10.0 + rng.normal(0.0, 0.3, n_bins)
+    rtts[step_bin:] += 20.0
+
+    online = OnlineJitterbug(_config(standardize=True, standardize_warmup_bins=warmup))
+    reported: list[tuple[float, float]] = []
+    for e, r in zip(epochs, rtts, strict=True):
+        reported += [
+            (event.start_epoch, event.emitted_at)
+            for event in online.push(float(e), float(r))
+            if event.kind == "change_point"
+        ]
+    assert reported == [
+        (start, start + INTERVAL_S),  # the stream start, when the first bin closes
+        (start + step_bin * INTERVAL_S, start + warmup * INTERVAL_S),  # when bin 40 closes
+    ]
+
+
+def test_a_stream_shorter_than_the_warm_up_is_judged_at_flush() -> None:
+    from jitterbug.streaming import OnlineJitterbug
+
+    epochs, rtts = _synthetic(np.random.default_rng(0))
+    online = OnlineJitterbug(_config(standardize=True, standardize_warmup_bins=10_000))
+    for e, r in zip(epochs, rtts, strict=True):
+        events = online.push(float(e), float(r))
+        assert all(event.start_epoch == epochs[0] for event in events)  # the stream start only
+    online.flush()
+    onset = epochs[0] + 48 * 3600
+    assert any(abs(cp - onset) <= 2 * INTERVAL_S for cp in online.change_points)
+    assert all(e.emitted_at == epochs[-1] for e in online.events[1:])
+
+
+def test_standardize_warns_with_the_window_backend(caplog: pytest.LogCaptureFixture) -> None:
+    from jitterbug.streaming import SlidingWindowJitterbug
+
+    with caplog.at_level("WARNING", logger="jitterbug.streaming"):
+        SlidingWindowJitterbug(_config(backend="window", standardize=True))
+    assert "streaming.standardize only applies to the bocpd back end" in caplog.text
+
+
+def test_a_constant_stream_is_centered_only() -> None:
+    """No noise to estimate a scale from: the detector runs, and reports nothing."""
+    from jitterbug.streaming import OnlineJitterbug
+
+    online = OnlineJitterbug(_config(standardize=True, standardize_warmup_bins=8))
+    for i in range(40 * 30):
+        online.push(1_700_000_000.0 + i * 30.0, 12.0)
+    online.flush()
+    assert len(online.change_points) == 1
