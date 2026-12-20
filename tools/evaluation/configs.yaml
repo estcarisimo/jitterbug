@@ -36,8 +36,5 @@ online-bocpd-std:
 online-bocpd-std-ks:
   streaming: {backend: bocpd, standardize: true}
   jitter_analysis: {method: ks_test}
-# The offline pipeline (bcp) on a trailing window of 72 hours, rerun every hour.
-online-window:
-  streaming: {backend: window, rerun_every_bins: 4}
-  change_point_detection: {algorithm: bcp}
-  jitter_analysis: {method: jitter_dispersion}
+# The `window` back end reruns the offline pipeline hundreds of times per window, about two
+# CPU minutes each; docs/EVALUATION.md has an entry for it to add to your own file.

@@ -84,10 +84,16 @@ Every run also reports the seconds each window took. With `--fresh-processes` ea
 and host runs in its own process, and the table adds the peak resident memory of that
 process (the interpreter and the libraries included).
 
-`configs.yaml` holds the `window` back end too (`online-window`: `bcp` on a trailing
-72 hours, rerun every hour). It reruns the offline pipeline hundreds of times per window:
-budget about 2 CPU minutes per window, and leave it out of a run with `--only` when you do
-not need it.
+`configs.yaml` leaves the `window` back end out, because it reruns the offline pipeline
+hundreds of times per window (about 2 CPU minutes per window, and as much per planted
+host). Put it in your own file to evaluate it:
+
+```yaml
+online-window:
+  streaming: {backend: window, rerun_every_bins: 4}
+  change_point_detection: {algorithm: bcp}
+  jitter_analysis: {method: jitter_dispersion}
+```
 
 ### Another checkout, and before/after tables
 
