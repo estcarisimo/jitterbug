@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Final verdicts of the `window` online back end no longer stall (#107). The back end now
+  judges the periods between the change points it has emitted, instead of looking for a
+  period of the detector's own rerun whose end matches an emitted change point. That match
+  failed whenever the detector reported two change points two bins apart, one of which
+  the back end treats as the same boundary, or a weak change point that came and went
+  between reruns. A closed period that the pipeline cannot judge (its previous period has
+  no dispersion value) is skipped after `stable_runs` reruns instead of holding the chain.
+  On the paper dataset (`bcp`, KS test, rerun every 4 bins) the final verdicts later than
+  6 h go from 18 of 36 (up to 58 h) to 0 of 37 (4 h at most), with the same 14 of 15
+  reference periods recovered and 1 spurious. On the 157 windows of the evaluation dataset
+  (`bcp`, dispersion, rerun every 4 bins), final verdicts later than 6 h go from 46 % to
+  7 %, and the old chain left 556 periods without a final verdict where the new one leaves
+  64. Agreement with the TSLP labels rises to that of the offline run (final F1 0.884 to
+  0.907; offline 0.906). The share of days TSLP calls quiet that are flagged also rises,
+  from 15.3 % to 17.8 %, above the offline run's 14.6 %.
+
 ### Added
 
 - `streaming.standardize` (off by default) and `streaming.standardize_warmup_bins` (96):
