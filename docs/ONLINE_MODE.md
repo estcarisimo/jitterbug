@@ -434,8 +434,8 @@ consistent with no provisional flips.
 
 The `window` back end emits change points after two stable reruns, an hour or more after
 the fact: with the KS test (rerun every 4 bins) its provisional verdict arrives with the
-change point and no change is suspected; with dispersion 23 changes are suspected (20
-confirmed, 2 retracted, 10 more confirmed without having been suspected), with a 60 min
+change point and no change is suspected; with dispersion 22 changes are suspected (19
+confirmed, 2 retracted, 12 more confirmed without having been suspected), with a 60 min
 median lead. Two changes with the KS test and one with dispersion are corrected by a final
 verdict. These figures are with the offline detector's default, standardized input; with
 the raw one (`bcp_standardize: false`) 11 of 30 changes were suspected with dispersion and
@@ -456,15 +456,17 @@ also works with `ruptures` and with jitter dispersion) on the trailing `window_h
 samples. A change point is emitted once the detector has placed one within two bins of the
 same spot in `stable_runs` consecutive reruns; change points come out in time order and are
 never retracted. Final verdicts form a contiguous chain whose boundaries are the emitted
-change points: the next one is emitted once the offline pipeline has judged the period at
-the last emitted boundary identically (same verdict, boundaries within two bins) in
-`stable_runs` consecutive reruns and the change point that closes it has been emitted. If
-the detector moves a boundary by a bin or two between reruns, the emitted one stands and the
-verdict of the offline period that contains it is used; if the window moves past a period
-before it stabilizes, that period is skipped with a warning and the chain resumes at the
-next change point. Because change points come out in time order, one that only stabilizes
-after a later one was emitted is dropped; the chain then waits for the next emitted
-boundary, up to a window length, before it skips. The window start opens the baseline
+change points. On each rerun, the offline pipeline judges the periods between the emitted
+change points inside the window (the window start stands in for any before it), and the
+period at the end of the chain gets its final verdict once it is closed by an emitted
+change point and has had the same verdict in `stable_runs` consecutive reruns. Judging the
+emitted boundaries, rather than the detector's own periods of each rerun, keeps the chain
+moving when the detector moves a boundary, splits one into two change points a bin or two
+apart, or reports a weak change point that comes and goes between reruns. A closed period
+that the pipeline cannot judge (with dispersion, a period whose previous period has no
+dispersion value yet) is skipped after `stable_runs` reruns, and a period whose start has
+left the window is skipped with a warning; the chain then resumes at the next emitted
+change point. The window start opens the baseline
 period, as the stream start does in the incremental back end; once the window has moved past
 the stream start, anything touching its left edge is ignored. The open period gets a
 provisional verdict from the same two-period rule with the configured jitter method
@@ -483,24 +485,24 @@ has its own prior and is not affected by that option:
 | Back end | Jitter method | Periods / congested | Reference periods recovered | Spurious | Boundaries within 30 min | Onset delay, median / max | Return delay, median / max | Provisional flips | Replay wall time |
 |---|---|---|---|---|---|---|---|---|---|
 | Incremental Bayesian (`bocpd`, MAP rule) | KS test | 31 / 15 | 14 of 15 | 0 | 20 of 30 | 15 min / 90 min | 135 min / 255 min | 0 of 31 | 2 s |
-| Sliding window, rerun every bin (`window`) | KS test | 38 / 16 | 14 of 15 | 2 | 29 of 30 | 45 min / 60 min | 60 min / 75 min | 3 of 38 | 160 s |
-| Sliding window, rerun every 4 bins | KS test | 36 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 3 of 36 | 41 s |
+| Sliding window, rerun every bin (`window`) | KS test | 39 / 15 | 14 of 15 | 1 | 29 of 30 | 45 min / 60 min | 60 min / 75 min | 2 of 39 | 160 s |
+| Sliding window, rerun every 4 bins | KS test | 37 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 3 of 37 | 41 s |
 | Incremental Bayesian (`bocpd`, MAP rule) | dispersion (causal) | 31 / 15 | 14 of 15 | 0 | 20 of 30 | 15 min / 90 min | 135 min / 255 min | 0 of 31 | 1 s |
-| Sliding window, rerun every 4 bins | dispersion (causal) | 36 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 0 of 34 | 34 s |
+| Sliding window, rerun every 4 bins | dispersion (causal) | 36 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 1 of 34 | 34 s |
 
 Both back ends recover the same 14 of 15 reference periods, with either jitter method. The incremental detector
 reports onsets within one bin at the median (90 min at worst), sooner than the sliding
 window, whose delay is bounded below by `stable_runs × rerun_every_bins` bins. The sliding window places 28 or 29 of
 the 30 reference boundaries within 30 min, because it sees the whole window when it decides;
-its spurious periods are short ones next to a real episode (in the 4-bin row, the hour
-before the episode of December 3, when the minimum RTT is already 2 to 3 ms above the
-baseline, as in the offline run). With the standardized input the offline detector also
-reports weaker change points, some of which come and go between reruns or sit two bins from
-another one, which the back end takes for the same boundary. The chain of final verdicts
-then waits, as described above, until the window has moved past: in the 4-bin KS row 18 of
-the 36 final verdicts come more than 6 h after their period ended (up to 58 h), against 1 of
-30 with the raw input (`bcp_standardize: false`: 30 / 15 periods, 30 of 30 boundaries, 120
-min / 225 min and 180 min / 360 min delays, 1 flip). Change points and provisional verdicts
+its spurious period is a short one next to a real episode (the hour before the episode of
+December 3, when the minimum RTT is already 2 to 3 ms above the baseline, as in the offline
+run). With the standardized input the offline detector also reports weaker change points,
+some of which come and go between reruns or sit two bins from another one, which the back
+end takes for the same boundary. Up to 2.8 the chain of final verdicts looked for a
+detector period ending at the emitted change point and waited, in those cases, until the
+window had moved past: in the 4-bin KS row, 18 of 36 final verdicts came more than 6 h
+after their period ended, up to 58 h. Judging the emitted boundaries, every final verdict
+of the two 4-bin rows comes within 4 h of the end of its period, 3 h at the median. Change points and provisional verdicts
 are not delayed. Rerunning every bin costs about
 0.1 s per bin on this data (BCP on 72 h), cheap for one path and not for thousands; the
 incremental detector costs a fraction of a millisecond per bin. The table is produced by

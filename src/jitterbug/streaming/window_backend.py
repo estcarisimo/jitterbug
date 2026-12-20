@@ -2,28 +2,31 @@
 Sliding-window back end: rerun the offline pipeline as the stream grows.
 
 The baseline the incremental detector is measured against. Every ``rerun_every_bins``
-closed minimum-RTT bins, the sequential pipeline (``JitterbugAnalyzer``, with the
-configured detector and jitter method) runs on the trailing ``window_hours`` of raw
-samples. A change point is emitted once the detector has placed one within
+closed minimum-RTT bins, the configured detector runs on the trailing ``window_hours`` of
+raw samples. A change point is emitted once the detector has placed one within
 ``TOLERANCE_BINS`` of the same bin in ``stable_runs`` consecutive reruns; change points are
-emitted in time order and never retracted. Final verdicts form a contiguous chain: the next
-one is emitted once the offline pipeline has judged the period at the last emitted boundary
-identically (same verdict, boundaries within the tolerance) in ``stable_runs`` consecutive
-reruns and the change point that closes it has been emitted; its boundaries are those
-emitted change points, so change points and verdicts never disagree. If the window moves
-past a period before it stabilizes, that period is skipped with a warning and the chain
-resumes at the next emitted change point. A change point that only stabilizes after a
-later one was emitted is dropped (time order is kept), which can leave the chain waiting
-for the next emitted boundary for up to a window length. The open period after the last
-emitted change point gets a provisional verdict from the shared two-period rule, with the
-configured jitter method (trailing filters for dispersion), once it holds
-``min_period_samples`` jitter samples, as in the incremental back end.
+emitted in time order and never retracted. A change point that only stabilizes after a
+later one was emitted is dropped (time order is kept).
+
+Final verdicts are what the sequential pipeline (latency jumps, the configured jitter
+method, congestion inference) says about the periods between *emitted* change points, not
+about the detector's own periods of that rerun. They form a contiguous chain: the verdict
+on the period that starts at the last judged boundary is emitted once the change point that
+closes it has been emitted and the verdict has been the same in ``stable_runs`` consecutive
+reruns. The detector may move, split or withdraw a boundary from one rerun to the next;
+judging the emitted boundaries keeps that from delaying a verdict. A closed period the
+pipeline cannot judge (with dispersion, one whose previous period has no dispersion value)
+is skipped after ``stable_runs`` reruns. If the window moves past a period before it is
+judged, that period is skipped with a warning. Either way the chain resumes at the next
+emitted change point. The open period after the last emitted change point gets a
+provisional verdict from the shared two-period rule, with the configured jitter method
+(trailing filters for dispersion), once it holds ``min_period_samples`` jitter samples, as
+in the incremental back end.
 
 The window start opens the baseline period, as the stream start does in the incremental
-back end: when the detector reports no change point within one bin of the first bin, one
-is inserted there, so the first period after the window start can be judged (the
-sequential pipeline needs three change points per verdict). Once the window has moved
-past the stream start, change points and periods touching its left edge are ignored:
+back end: it stands in for the first change point of every rerun, so the first period after
+it can be judged (the sequential pipeline needs three change points per verdict). Once the
+window has moved past the stream start, change points touching its left edge are ignored:
 they are cut by the window and were emitted long before.
 """
 
@@ -38,7 +41,13 @@ import pandas as pd
 
 from ..analyzer import JitterbugAnalyzer
 from ..io.normalize import normalize
-from ..models import ChangePoint, CongestionInference, JitterbugConfig
+from ..models import (
+    ChangePoint,
+    CongestionInference,
+    JitterbugConfig,
+    MinimumRTTDataset,
+    RTTDataset,
+)
 from .online_analyzer import OpenPeriodBins, StreamingEvent, verdict_event
 from .verdict import two_period_verdict
 
@@ -98,8 +107,10 @@ class SlidingWindowJitterbug:
         self._stream_start: float | None = None
 
         self._cp_streak: dict[int, int] = {}
-        self._period_streak: dict[tuple[int, int], tuple[bool, int]] = {}
+        # Period (start, end) -> (verdict, consecutive reruns that gave it).
+        self._verdict_streak: dict[tuple[float, float], tuple[bool, int]] = {}
         self._next_final_start: float | None = None  # boundary the next final must start at
+        self._unjudged_runs = 0  # reruns in which the closed period there had no verdict
         self._provisional_done: set[int] = set()
         self._congestion_state = False
 
@@ -198,39 +209,43 @@ class SlidingWindowJitterbug:
             del self._raw_rtts[:first]
         return np.asarray(self._raw_epochs), np.asarray(self._raw_rtts), start
 
-    def _offline(
+    def _detect(
         self, epochs: np.ndarray, rtts: np.ndarray
-    ) -> tuple[list[ChangePoint], list[CongestionInference]]:
-        """The sequential pipeline on the window, with the window start as a change point."""
-        analyzer = self._analyzer
+    ) -> tuple[RTTDataset, MinimumRTTDataset, list[ChangePoint]]:
+        """The window's samples, its minimum-RTT bins and the detector's change points."""
         # The samples were normalized when they were loaded or streamed in; the
         # default schema (epoch seconds, RTT milliseconds) describes this frame,
         # whatever the user's input settings are.
         dataset = normalize(pd.DataFrame({"epoch": epochs, "rtt_value": rtts}))
-        interval = self.config.data_processing.minimum_interval_minutes
-        min_rtt = dataset.compute_minimum_intervals(interval)
+        min_rtt = dataset.compute_minimum_intervals(
+            self.config.data_processing.minimum_interval_minutes
+        )
         if len(min_rtt) < 2:
-            return [], []
-        cps = analyzer.change_point_detector.detect(min_rtt)
-        first_epoch = min_rtt.measurements[0].epoch
-        if not cps or cps[0].epoch > first_epoch + self._interval_s:
-            cps.insert(
-                0,
-                ChangePoint(
-                    timestamp=datetime.fromtimestamp(first_epoch, tz=UTC),
-                    epoch=first_epoch,
-                    confidence=1.0,
-                    algorithm="window_start",
-                ),
+            return dataset, min_rtt, []
+        return dataset, min_rtt, self._analyzer.change_point_detector.detect(min_rtt)
+
+    def _judge(
+        self, dataset: RTTDataset, min_rtt: MinimumRTTDataset, boundaries: list[float]
+    ) -> list[CongestionInference]:
+        """The sequential pipeline's verdicts on the periods between ``boundaries``."""
+        if len(boundaries) < 3:
+            return []
+        analyzer = self._analyzer
+        cps = [
+            ChangePoint(
+                timestamp=datetime.fromtimestamp(epoch, tz=UTC),
+                epoch=epoch,
+                confidence=1.0,
+                algorithm="emitted",
             )
-        if len(cps) < 3:
-            return cps, []
+            for epoch in boundaries
+        ]
         jumps = analyzer.latency_jump_analyzer.analyze(min_rtt, cps)
         if self.config.jitter_analysis.method == "jitter_dispersion":
             jitter = analyzer.jitter_analyzer.analyze_jitter_dispersion(min_rtt, cps)
         else:
             jitter = analyzer.jitter_analyzer.analyze_ks_test(dataset, cps)
-        return cps, analyzer.congestion_inference_analyzer.infer(jumps, jitter)
+        return analyzer.congestion_inference_analyzer.infer(jumps, jitter)
 
     def _bin(self, epoch: float) -> int:
         return int(epoch // self._interval_s)
@@ -248,7 +263,7 @@ class SlidingWindowJitterbug:
         epochs, rtts, window_start = self._window(now)
         if len(epochs) < 2:
             return events
-        offline_cps, inferences = self._offline(epochs, rtts)
+        dataset, min_rtt, offline_cps = self._detect(epochs, rtts)
         truncated = window_start > (self._stream_start or -math.inf)
         edge = window_start + self._interval_s if truncated else -math.inf
         stable = self.streaming.stable_runs
@@ -284,22 +299,21 @@ class SlidingWindowJitterbug:
                 )
             )
 
-        # Period streaks: same verdict with both boundaries within the tolerance.
-        current: dict[tuple[int, int], tuple[bool, CongestionInference]] = {}
-        for period in inferences:
-            if period.start_epoch > edge:
-                key = (self._bin(period.start_epoch), self._bin(period.end_epoch))
-                current[key] = (bool(period.is_congested), period)
-        streak: dict[tuple[int, int], tuple[bool, int]] = {}
-        for (sb, eb), (is_congested, _) in current.items():
-            best = 0
-            for ds in neighbors:
-                for de in neighbors:
-                    prev = self._period_streak.get((sb + ds, eb + de))
-                    if prev is not None and prev[0] == is_congested:
-                        best = max(best, prev[1])
-            streak[(sb, eb)] = (is_congested, best + 1)
-        self._period_streak = streak
+        # Verdicts on the periods between emitted change points; the window start stands in
+        # for the boundary before the first of them that is still inside the window.
+        first_epoch = min_rtt.measurements[0].epoch
+        inside = [cp for cp in self.change_points if cp > max(edge, first_epoch)]
+        verdicts = {
+            (period.start_epoch, period.end_epoch): period
+            for period in self._judge(dataset, min_rtt, [first_epoch, *inside])
+        }
+        streak: dict[tuple[float, float], tuple[bool, int]] = {}
+        for key, period in verdicts.items():
+            is_congested = bool(period.is_congested)
+            before = self._verdict_streak.get(key)
+            runs = before[1] + 1 if before is not None and before[0] == is_congested else 1
+            streak[key] = (is_congested, runs)
+        self._verdict_streak = streak
 
         # Final verdicts: a contiguous chain whose boundaries are emitted change points.
         # n_prev / n_curr count what the jitter test looked at: raw jitter samples for the
@@ -315,43 +329,35 @@ class SlidingWindowJitterbug:
             )
         while self._next_final_start is not None:
             start_cp = self._next_final_start
-            # The offline period at our boundary: one that starts within the tolerance, or
-            # failing that one that contains it (the detector moved the boundary; ours stands).
-            ordered = sorted(current.items())
-            match = next(
-                (
-                    (key, v, period)
-                    for key, (v, period) in ordered
-                    if abs(key[0] - self._bin(start_cp)) <= TOLERANCE_BINS
-                ),
-                None,
-            ) or next(
-                (
-                    (key, v, period)
-                    for key, (v, period) in ordered
-                    if period.start_epoch < start_cp < period.end_epoch
-                ),
-                None,
-            )
-            if match is None:
+            judged = next((key for key in verdicts if key[0] == start_cp), None)
+            if judged is None:
                 if start_cp <= edge:
-                    # The window left this period behind before it stabilized.
+                    # The window left this period behind before it was judged.
                     later = [cp for cp in self.change_points if cp > edge]
                     logger.warning(
-                        "Period starting at %s never stabilized before leaving the window; skipped",
+                        "Period starting at %s left the window before it was judged; skipped",
                         start_cp,
                     )
                     self._next_final_start = later[0] if later else None
                     if self._next_final_start == start_cp:
                         break
                     continue
+                closed = start_cp != self.change_points[-1]
+                self._unjudged_runs = self._unjudged_runs + 1 if closed else 0
+                if self._unjudged_runs < stable:
+                    break  # the period is still open, or may yet be judged
+                # Closed, and the pipeline has no verdict on it (too short for the jitter
+                # method): the offline run has none either. The chain moves on.
+                logger.debug("No verdict on the period starting at %s; skipped", start_cp)
+                self._unjudged_runs = 0
+                self._next_final_start = next(cp for cp in self.change_points if cp > start_cp)
+                continue
+            self._unjudged_runs = 0
+            is_congested, runs = streak[judged]
+            if runs < stable:
                 break
-            key, is_congested, period = match
-            if streak[key][1] < stable:
-                break
-            end_cp = self._emitted_near(period.end_epoch)
-            if end_cp is None or end_cp <= start_cp:
-                break  # wait for the closing change point to be emitted
+            period = verdicts[judged]
+            end_cp = judged[1]
             prev_cp = next(
                 (cp for cp in reversed(self.change_points) if cp < start_cp), window_start
             )

@@ -765,3 +765,92 @@ def test_a_constant_stream_is_centered_only() -> None:
         online.push(1_700_000_000.0 + i * 30.0, 12.0)
     online.flush()
     assert len(online.change_points) == 1
+
+
+# ---------------------------------------------------------------- window back end: final verdicts
+class ScriptedChangePoints:
+    """Stands in for the offline detector: reports fixed bins that fall inside the window."""
+
+    def __init__(self, epochs: list[float]) -> None:
+        self.epochs = epochs
+
+    def detect(self, min_rtt: object) -> list:
+        from datetime import UTC, datetime
+
+        from jitterbug.models import ChangePoint
+
+        bins = min_rtt.to_arrays()[0]  # type: ignore[attr-defined]
+        return [
+            ChangePoint(
+                timestamp=datetime.fromtimestamp(epoch, tz=UTC),
+                epoch=epoch,
+                confidence=0.9,
+                algorithm="scripted",
+            )
+            for epoch in self.epochs
+            if bins[0] <= epoch <= bins[-1]
+        ]
+
+
+def _scripted_window_run(change_point_bins: list[int], method: str) -> tuple[list, float]:
+    """Bins 40-59 are congested (higher, wider, and a minimum that wanders bin to bin)."""
+    from jitterbug.streaming import SlidingWindowJitterbug
+
+    rng = np.random.default_rng(1)
+    t0 = 1_700_000_000.0 - 1_700_000_000.0 % INTERVAL_S
+    config = _window_config()
+    config.jitter_analysis.method = method  # type: ignore[assignment]
+    online = SlidingWindowJitterbug(config)
+    online._analyzer.change_point_detector = ScriptedChangePoints(
+        [t0 + b * INTERVAL_S for b in change_point_bins]
+    )
+    for b in range(120):
+        if 40 <= b < 60:
+            rtts = 30.0 + rng.normal(0.0, 3.0) + rng.exponential(8.0, 30)
+        else:
+            rtts = 10.0 + rng.exponential(0.5, 30)
+        for i, rtt in enumerate(rtts):
+            online.push(t0 + b * INTERVAL_S + 30.0 * i, float(rtt) + 0.1)
+    online.flush()
+    return online.events, t0
+
+
+def _finals_in_bins(events: list, t0: float) -> list[tuple[int, int, int, bool]]:
+    """``(start bin, end bin, bin at emission, congested)`` of every final verdict."""
+    return [
+        (
+            round((e.start_epoch - t0) / INTERVAL_S),
+            round((e.end_epoch - t0) / INTERVAL_S),
+            round((e.emitted_at - t0) / INTERVAL_S),
+            bool(e.is_congested),
+        )
+        for e in events
+        if e.stage == "final"
+    ]
+
+
+def test_window_backend_judges_emitted_boundaries_when_the_detector_splits_one() -> None:
+    """Change points two bins apart are one emitted boundary; its period is still judged.
+
+    The detector reports 40 and 42; only 40 is emitted (42 is within the tolerance). Up to
+    2.8 the chain looked for a detector period that ends at an emitted change point, found
+    (40, 42), and waited until the window had moved past it: no final verdict here at all.
+    """
+    events, t0 = _scripted_window_run([0, 40, 42, 60, 90], "ks_test")
+    cps = [round((e.start_epoch - t0) / INTERVAL_S) for e in events if e.kind == "change_point"]
+    assert cps == [0, 40, 60, 90]
+    # Reruns every 4 bins, two stable runs: the closing change point is emitted 8 bins after
+    # it, the verdict one rerun later.
+    assert _finals_in_bins(events, t0) == [(40, 60, 72, True), (60, 90, 100, False)]
+
+
+def test_window_backend_moves_past_a_period_the_pipeline_cannot_judge() -> None:
+    """A closed period without a verdict is skipped instead of stalling the chain.
+
+    The period (4, 40) has no dispersion verdict: the one before it, four bins from the
+    stream start, holds no dispersion value yet (the filters need more bins). The offline
+    pipeline gives it none either. Up to 2.8 the chain waited for it until the window
+    had moved past it: no final verdict here at all.
+    """
+    events, t0 = _scripted_window_run([0, 4, 40, 60, 90], "jitter_dispersion")
+    assert _finals_in_bins(events, t0) == [(40, 60, 72, True), (60, 90, 100, False)]

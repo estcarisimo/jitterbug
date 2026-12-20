@@ -399,9 +399,10 @@ class TestSlidingWindowReplay:
     def test_golden(self, summary: dict) -> None:
         # With the raw detector input of 2.6 and earlier: 32, 30, 15, 30 and 1.
         assert summary["change_points"] == 39
-        assert summary["periods"] == 36
+        # 36 periods and pairs up to 2.8, when a period the detector split was not judged.
+        assert summary["periods"] == 37
         assert summary["congested"] == 15
-        assert summary["provisional_pairs"] == 36
+        assert summary["provisional_pairs"] == 37
         assert summary["provisional_flips"] == 3
 
     def test_agrees_with_paper(self, summary: dict) -> None:
@@ -430,13 +431,17 @@ class TestSlidingWindowReplay:
         for earlier, later in zip(finals, finals[1:], strict=False):
             assert earlier.end_epoch == later.start_epoch
         assert all(e.start_epoch in cps and e.end_epoch in cps for e in finals)
-        assert all(e.n_curr > 0 for e in finals)
-        # A final verdict that waited until the window had moved past the period before it
-        # counts no observations there. One here, the period that starts on December 11 at
-        # 19:00: the detector also reports a change point at 19:30, which the back end takes
-        # for the same boundary, so no offline period ends where the emitted one does until
-        # the window has left it behind. None with the raw detector input.
-        assert [e.n_prev > 0 for e in finals].count(False) == 1
+        assert all(e.n_curr > 0 and e.n_prev > 0 for e in finals)
+
+    def test_final_verdicts_are_not_late(self, events: list) -> None:
+        """Every final verdict within 4 h of the end of its period (#107).
+
+        Up to 2.8, 18 of the 36 came more than 6 h late, up to 58 h: the chain waited for
+        a detector period that ended at an emitted change point, and the detector had split
+        three boundaries in two change points two bins apart.
+        """
+        finals = [e for e in events if e.stage == "final"]
+        assert max(e.delay for e in finals) <= 4 * 3600
 
 
 @pytest.mark.skipif(
