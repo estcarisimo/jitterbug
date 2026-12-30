@@ -1,7 +1,8 @@
 # Visualization
 
 Jitterbug draws five matplotlib figures of an analysis: the raw and minimum RTT series,
-the detected change points, the congestion periods, and summary statistics. Make them
+the detected change points, the congestion periods, the confidence of each verdict, and
+summary statistics. Make them
 from the CLI (`jitterbug visualize`) or from Python (`JitterbugPlotter`). Both need the
 `visualization` extra, which adds matplotlib:
 
