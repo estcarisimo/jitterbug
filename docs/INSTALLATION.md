@@ -1,10 +1,8 @@
 # Installation
 
-The distribution is named `jitterbug-inference` on PyPI (the name `jitterbug` there
-belongs to an unrelated project); the import is `import jitterbug` and the command is
-`jitterbug`.
-
-Requirements: Python 3.11 or newer.
+Jitterbug needs Python 3.11 or newer. The distribution is named `jitterbug-inference` on
+PyPI, because the name `jitterbug` there belongs to an unrelated project. The import is
+`import jitterbug` and the command is `jitterbug`.
 
 ## From PyPI
 
@@ -27,11 +25,16 @@ uv run jitterbug version
 ```
 
 `uv sync` creates `.venv`, installs the package in editable mode and the `dev`
-dependency group (pytest, ruff, mypy). Add extras as needed:
+dependency group (pytest, ruff, mypy).
+
+## Extras
+
+Optional features come as extras. With pip, name them in brackets. With uv, pass
+`--extra`.
 
 | Extra | Installs | Enables |
 | --- | --- | --- |
-| `bcp` | [bayesian-changepoint](https://pypi.org/project/bayesian-changepoint/) + torch | `--algorithm bcp`, the paper's detector |
+| `bcp` | [bayesian-changepoint](https://pypi.org/project/bayesian-changepoint/) + torch | `--algorithm bcp`, the paper's detector, and the online mode (`jitterbug stream`, `replay`) |
 | `visualization` | matplotlib | `jitterbug visualize`, `JitterbugPlotter` |
 | `clustering` | scikit-learn | `--mode clustering`, the non-sequential mode |
 | `influx` | influxdb-client | InfluxDB 2 (Flux) sources, `influxdb2://`; `DataLoader.load_from_influxdb` |
@@ -44,12 +47,13 @@ dependency group (pytest, ruff, mypy). Add extras as needed:
 | `all` | all of the above | |
 
 ```bash
+pip install "jitterbug-inference[bcp,visualization]"
 uv sync --extra bcp --extra visualization    # the paper's setup plus figures
 uv sync --extra all
 ```
 
-Either activate the environment (`source .venv/bin/activate`) or prefix commands with
-`uv run`.
+In a clone, activate the environment (`source .venv/bin/activate`) or prefix commands
+with `uv run`.
 
 ## From a clone with pip
 

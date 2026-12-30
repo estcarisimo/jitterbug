@@ -19,6 +19,7 @@ Documentation for language models: [`llms.txt`](https://estcarisimo.github.io/ji
 - 🔀 **Pluggable change point detection**: `ruptures` out of the box, the paper's Bayesian detector (`bcp`) as an extra
 - 📐 **Two jitter tests**: jitter dispersion (moving IQR + moving average) or a Kolmogorov–Smirnov test between periods
 - 🧩 **Non-sequential mode**: cluster 15-minute intervals by (latency, jitter) with a Gaussian mixture or k-means and compare each cluster with the baseline, no matter when its intervals occur
+- 📡 **Online mode**: infer congestion as samples arrive (`jitterbug stream`)
 - 📁 **Flexible input**: CSV, TSV, JSON lines, scamper JSON and more, with configurable columns, time and RTT units, and gzip/bzip2/xz/Zstandard compression
 - 🗄️ **Database sources**: ClickHouse, InfluxDB 2 and 3, and DuckDB (Parquet/CSV globs, SQLite, PostgreSQL, object storage) queries, with credentials from environment variables only
 - 📊 **Rich terminal output**: summary and per-period tables, plus JSON or CSV results files
@@ -28,9 +29,7 @@ Documentation for language models: [`llms.txt`](https://estcarisimo.github.io/ji
 
 ## 🚀 Quick Start
 
-### Installation
-
-From PyPI:
+Jitterbug needs Python 3.11 or higher. From PyPI:
 
 ```bash
 pip install jitterbug-inference              # core: ruptures detector, CLI, library
@@ -38,7 +37,7 @@ pip install "jitterbug-inference[bcp]"       # + the paper's Bayesian detector
 ```
 
 > The distribution is named `jitterbug-inference` because `jitterbug` on PyPI is an
-> unrelated project; the import is `import jitterbug` and the command is `jitterbug`.
+> unrelated project. The import is `import jitterbug` and the command is `jitterbug`.
 > `pip install jitterbug` installs the wrong package.
 
 For development, clone and use [uv](https://docs.astral.sh/uv/):
@@ -50,32 +49,14 @@ uv sync
 source .venv/bin/activate   # or prefix every command below with `uv run`
 ```
 
-See [docs/INSTALLATION.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/INSTALLATION.md) for pip from a clone, pinned versions and troubleshooting.
-
-### Optional back ends
-
-| Extra | Installs | Use it for |
-| --- | --- | --- |
-| `bcp` | [bayesian-changepoint](https://pypi.org/project/bayesian-changepoint/) + torch | The Bayesian detector used in the paper, and the online mode (`jitterbug stream` / `replay`) |
-| `clustering` | scikit-learn | The non-sequential mode (`--mode clustering`) |
-| `influx` | influxdb-client | InfluxDB 2 (Flux) sources |
-| `influxdb3` | influxdb3-python | InfluxDB 3 (SQL, InfluxQL) sources |
-| `clickhouse` | clickhouse-connect | ClickHouse sources |
-| `duckdb` | duckdb | DuckDB sources: SQL over Parquet/CSV globs, SQLite, PostgreSQL, object storage |
-| `zstd` | zstandard (not needed on Python 3.14+) | Reading and writing `.zst`-compressed files |
-| `parquet` | pyarrow | Parquet and Arrow/Feather input, Parquet output |
-| `visualization` | matplotlib | `jitterbug visualize` and the plotting helpers |
-| `jupyter` | JupyterLab, ipykernel | The notebooks in `examples/` |
-| `all` | everything above | |
+Optional features come as extras: `bcp`, `clustering`, `influx`, `influxdb3`, `clickhouse`, `duckdb`, `zstd`, `parquet`, `visualization`, `jupyter`, and `all`.
 
 ```bash
 pip install "jitterbug-inference[bcp,visualization]"   # the paper's setup plus figures
 uv sync --extra all                                     # from a clone: everything
 ```
 
-### System requirements
-
-- Python 3.11 or higher
+[docs/INSTALLATION.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/INSTALLATION.md) says what each extra installs, and covers pip from a clone, pinned versions and troubleshooting.
 
 ## 📖 Usage
 
@@ -138,7 +119,7 @@ jitterbug replay examples/network_analysis/data/raw.csv --method ks_test \
   --reference examples/network_analysis/expected_results/kstest_inferences.csv
 ```
 
-On the paper dataset congestion onsets are reported 15 min after they start (median; 90 min at most); see [docs/ONLINE_MODE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ONLINE_MODE.md) for the method, the results on the paper dataset and the `streaming` configuration section.
+On the paper dataset congestion onsets are reported 15 min after they start at the median, and 90 min at most. See [docs/ONLINE_MODE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ONLINE_MODE.md) for the method, the results on the paper dataset and the `streaming` configuration section.
 
 Try `jitterbug config --profile bocpd-balanced --output balanced.yaml` with
 `jitterbug replay rtts.csv --config balanced.yaml`. The [Bayesian profiles guide](https://estcarisimo.github.io/jitterbug/BAYESIAN_PROFILES/)
@@ -190,7 +171,7 @@ print(
 
 The contract (columns, units, ordering, what is dropped) is in [docs/INPUT_FORMATS.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/INPUT_FORMATS.md).
 
-**CSV or TSV**: one RTT sample per row; by default epoch seconds and milliseconds. The separator (comma, tab or semicolon) is detected from the header.
+A CSV or TSV file has one RTT sample per row, by default in epoch seconds and milliseconds. The separator (comma, tab or semicolon) is detected from the header.
 
 ```csv
 epoch,values
@@ -215,19 +196,7 @@ jitterbug analyze rtts.csv --group-by source,destination --output results.csv --
 jitterbug analyze pings.json --series destination=8.8.8.8
 ```
 
-**JSON lines**: one flat object per line, fields mapped like CSV columns.
-
-**scamper JSON** (`ping` records, one per line; told apart from generic JSON lines by content):
-
-```json
-{"type":"ping","src":"192.168.1.1","dst":"8.8.8.8","responses":[{"rtt":1.712,"tx":{"sec":1752855461,"usec":719258}}]}
-```
-
-**RIPE Atlas ping results**: the JSON array the API returns, or one result per line.
-
-**Parquet and Arrow/Feather** (`.parquet`, `.pq`, `.arrow`, `.feather`; needs the `parquet` extra): columns mapped like CSV columns; timestamp-typed time columns need no `--time-unit`.
-
-**ping and fping output** with timestamps (`ping -D`, `fping -D`), from a file or piped into `jitterbug stream`:
+Other formats are detected from the extension or the content: JSON lines, scamper JSON (`ping` records), RIPE Atlas ping results, Parquet and Arrow/Feather (with the `parquet` extra), and `ping -D` or `fping -D` output. ping and fping output can also be piped into `jitterbug stream`:
 
 ```bash
 ping -D example.net > ping.txt              # Ctrl-C when done
@@ -235,7 +204,7 @@ jitterbug analyze ping.txt                  # detected from the content
 ping -D example.net | jitterbug stream --format ping
 ```
 
-**Databases**: ClickHouse, InfluxDB 2/3 and DuckDB queries, in place of a file (`uv sync --extra clickhouse`, `influx`, `influxdb3` or `duckdb`). Passwords and tokens come from environment variables only; see [docs/DATA_SOURCES.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/DATA_SOURCES.md):
+A ClickHouse, InfluxDB 2 or 3, or DuckDB query can replace the file (`uv sync --extra clickhouse`, `influx`, `influxdb3` or `duckdb`). Passwords and tokens come from environment variables only. See [docs/DATA_SOURCES.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/DATA_SOURCES.md).
 
 ```bash
 export CLICKHOUSE_PASSWORD=...
@@ -247,7 +216,7 @@ jitterbug analyze --source netmon --config jitterbug.yaml     # a profile under 
 
 ## 🔧 Configuration
 
-Every option lives in a Pydantic model and can be set from a YAML/JSON file or from the CLI flags. `jitterbug config --template` prints the full set; the important ones:
+Every option lives in a Pydantic model and can be set from a YAML/JSON file or from the CLI flags. `jitterbug config --template` prints the full set. The important ones:
 
 ```yaml
 analysis_mode: sequential      # sequential | clustering (see docs/CLUSTERING_MODE.md)
@@ -306,80 +275,15 @@ export JITTERBUG_OUTPUT_FORMAT=csv
 2. **Change point detection** on the minimum-RTT series marks the boundaries between periods.
 3. **Latency jump**: a period is a candidate if its mean minimum RTT rises above the previous period's by more than `latency_jump.threshold` (0.5 ms). A period longer than `latency_jump.long_period_hours` (48 h) needs a rise of more than `latency_jump.long_period_threshold` (2 ms), because a small level shift that lasts for days is more often a route change than congestion.
 4. **Jitter test**: jitter dispersion (variance of the filtered jitter series) or a KS test of the RTT distributions on both sides of the change point.
-5. **Congestion inference**: a period is congested when both tests agree; each result carries a confidence and the evidence behind it.
+5. **Congestion inference**: a period is congested when both tests agree. Each result carries a confidence and the evidence behind it.
 
 The **clustering mode** (`--mode clustering`) replaces steps 2–3's sequential comparison: intervals are clustered by (minimum RTT, jitter IQR) and each cluster is compared with the lowest-latency one, wherever its intervals fall in time. On the paper dataset the Gaussian mixture recovers all 15 reference congestion periods, plus 2 at the ends of the data where the sequential reference has no verdict. See [docs/CLUSTERING_MODE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/CLUSTERING_MODE.md).
 
-`ruptures` and `bcp` are the two detectors evaluated in the paper; see [docs/ALGORITHM_SELECTION_GUIDE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ALGORITHM_SELECTION_GUIDE.md) for when to use which.
-
-## 🏗️ Architecture
-
-```text
-src/jitterbug/
-├── analyzer.py             # JitterbugAnalyzer: orchestrates the pipeline below
-├── models/                 # Pydantic models
-│   ├── rtt_data.py         #   RTTMeasurement, RTTDataset, MinimumRTTDataset
-│   ├── analysis.py         #   ChangePoint, LatencyJump, JitterAnalysis, CongestionInference
-│   └── config.py           #   JitterbugConfig and the per-stage configs (BaseSettings)
-├── detection/              # Change point detection
-│   ├── change_point_detector.py   # dispatch on config.algorithm
-│   └── algorithms.py       #   RupturesDetector, BayesianChangePointDetector (bcp)
-├── analysis/               # Period classification
-│   ├── latency_jump_analyzer.py
-│   ├── jitter_analyzer.py  #   jitter dispersion and KS test
-│   ├── congestion_inference_analyzer.py
-│   └── clustering_analyzer.py     # non-sequential mode (GMM / k-means over intervals)
-├── streaming/              # Online mode: OnlineJitterbug (Bayesian online change points) and
-│                           #   SlidingWindowJitterbug (offline pipeline on a window); replay/score
-├── io/                     # readers (CSV, TSV, JSONL, scamper, ...), database sources, normalizer, exporters
-├── cli/main.py             # Typer CLI: analyze, validate, config, visualize, stream, replay, version
-└── visualization/          # JitterbugPlotter (matplotlib): the figures behind `jitterbug visualize`
-```
-
-Bundled data: `examples/network_analysis/data/raw.csv` is the PAM 2022 dataset, and `examples/network_analysis/expected_results/` holds the paper's reference output for both jitter methods.
-
-## 🧪 Development
-
-```bash
-# Clone repository
-git clone https://github.com/estcarisimo/jitterbug.git
-cd jitterbug
-
-# Environment with the dev tools (the `dev` dependency group is installed by default)
-uv sync --extra visualization
-
-# Install pre-commit hooks (ruff lint + format on staged files)
-uv run pre-commit install
-```
-
-### Running tests
-
-```bash
-uv run pytest
-uv run pytest --cov=jitterbug --cov-report=term-missing
-uv run pytest tests/test_cli.py -v
-```
-
-The fast suite runs in about twenty seconds and needs no network; the Bayesian regression tests (`-m slow`) add about two seconds and need the `bcp` extra. Coverage is about 90 % and CI fails below 75 %.
-
-### Code quality
-
-```bash
-uv run ruff check src/ tests/ examples/ tools/
-uv run ruff format src/ tests/ examples/ tools/
-uv run mypy src/jitterbug
-```
-
-`ruff check`, `ruff format --check` and `mypy` are all enforced in CI. See [CONTRIBUTING.md](https://github.com/estcarisimo/jitterbug/blob/main/CONTRIBUTING.md) for the pull request workflow.
-
-### Building
-
-```bash
-uv build
-uv pip install dist/*.whl
-```
+`ruptures` and `bcp` are the two detectors evaluated in the paper. See [docs/ALGORITHM_SELECTION_GUIDE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ALGORITHM_SELECTION_GUIDE.md) for when to use which.
 
 ## 📊 Example Output
+
+The bundled `examples/network_analysis/data/raw.csv` is the PAM 2022 dataset, and `examples/network_analysis/expected_results/` holds the paper's reference output for both jitter methods.
 
 `jitterbug analyze examples/network_analysis/data/raw.csv` with the default `ruptures` detector:
 
@@ -426,15 +330,27 @@ Each entry in `results.json` carries the period, the verdict, and the evidence:
 }
 ```
 
+## 🧪 Development
+
+```bash
+git clone https://github.com/estcarisimo/jitterbug.git
+cd jitterbug
+uv sync --extra visualization    # the `dev` dependency group is installed by default
+uv run pre-commit install        # ruff lint + format on staged files
+
+uv run pytest
+uv run pytest --cov=jitterbug --cov-report=term-missing
+uv run ruff check src/ tests/ examples/ tools/
+uv run ruff format src/ tests/ examples/ tools/
+uv run mypy src/jitterbug
+uv build
+```
+
+The fast suite runs in about twenty seconds and needs no network. The Bayesian regression tests (`-m slow`) add about two seconds and need the `bcp` extra. Coverage is about 90 % and CI fails below 75 %. CI enforces `ruff check`, `ruff format --check` and `mypy`.
+
 ## 🤝 Contributing
 
-Contributions are welcome! Please see the [Contributing Guide](https://github.com/estcarisimo/jitterbug/blob/main/CONTRIBUTING.md) for the development setup, the checks every change must pass, and the pull request workflow.
-
-1. Fork the repository
-2. Create a feature branch (`git switch -c feat/amazing-feature`)
-3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
-4. Push to the branch (`git push origin feat/amazing-feature`)
-5. Open a Pull Request
+Contributions are welcome. [CONTRIBUTING.md](https://github.com/estcarisimo/jitterbug/blob/main/CONTRIBUTING.md) has the development setup, the checks every change must pass, and the pull request workflow. [AGENTS.md](https://github.com/estcarisimo/jitterbug/blob/main/AGENTS.md) describes the source layout.
 
 ### Project documentation
 
@@ -451,29 +367,28 @@ Contributions are welcome! Please see the [Contributing Guide](https://github.co
 | [docs/DATA_SOURCES.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/DATA_SOURCES.md) | ClickHouse, InfluxDB 2/3 and DuckDB sources: URIs, profiles, credentials, DuckDB recipes |
 | [docs/ALGORITHM_SELECTION_GUIDE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ALGORITHM_SELECTION_GUIDE.md) | Choosing a change point detector |
 | [docs/ALGORITHM_USAGE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ALGORITHM_USAGE.md) | Per-detector options and examples |
+| [docs/CLUSTERING_MODE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/CLUSTERING_MODE.md) | The non-sequential mode: method, settings, results, limitations |
+| [docs/ONLINE_MODE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/ONLINE_MODE.md) | `jitterbug stream` and `replay`: back ends, events, state changes |
+| [docs/BAYESIAN_PROFILES.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/BAYESIAN_PROFILES.md) | Bayesian settings for streaming and offline analysis |
+| [docs/EVALUATION.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/EVALUATION.md) | Comparing configurations on labeled data, and the cost of the Bayesian detector |
 | [docs/VISUALIZATION_USAGE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/VISUALIZATION_USAGE.md) | `jitterbug visualize`, the five figures, `JitterbugPlotter` |
 | [docs/PERFORMANCE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/PERFORMANCE.md) | Runtime across releases, and where the speedup comes from |
 | [examples/README.md](https://github.com/estcarisimo/jitterbug/blob/main/examples/README.md) | Scripts and notebooks |
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](https://github.com/estcarisimo/jitterbug/blob/main/LICENSE) file for details.
+MIT. See [LICENSE](https://github.com/estcarisimo/jitterbug/blob/main/LICENSE).
 
 ## 🔗 Related Resources
 
 - [Jitterbug paper (PAM 2022)](https://doi.org/10.1007/978-3-030-98785-5_7)
-- [bayesian_changepoint_detection](https://github.com/hildensia/bayesian_changepoint_detection) ([docs](https://estcarisimo.github.io/bayesian_changepoint_detection/), PyPI [`bayesian-changepoint`](https://pypi.org/project/bayesian-changepoint/)): the Bayesian detector behind the `bcp` extra. Its 1.2 release made the paper's configuration about 6× faster than Jitterbug 1.0 and more accurate than the version Jitterbug used before; see [docs/PERFORMANCE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/PERFORMANCE.md#what-changed-in-the-bayesian-library)
+- [bayesian_changepoint_detection](https://github.com/hildensia/bayesian_changepoint_detection) ([docs](https://estcarisimo.github.io/bayesian_changepoint_detection/), PyPI [`bayesian-changepoint`](https://pypi.org/project/bayesian-changepoint/)): the Bayesian detector behind the `bcp` extra. Its 1.2 release made the paper's configuration about 6× faster than Jitterbug 1.0 and more accurate than the version Jitterbug used before. See [docs/PERFORMANCE.md](https://github.com/estcarisimo/jitterbug/blob/main/docs/PERFORMANCE.md#what-changed-in-the-bayesian-library).
 - [ruptures](https://centre-borelli.github.io/ruptures-docs/): the default change point library
 - [scamper](https://www.caida.org/catalog/software/scamper/): the measurement tool whose JSON output Jitterbug reads
 
 ## 🙏 Acknowledgments
 
-Jitterbug is the software behind the following paper. If you use it in your research, please cite it (also available as [CITATION.cff](https://github.com/estcarisimo/jitterbug/blob/main/CITATION.cff) for GitHub's "Cite this repository" button):
-
-**Paper**: *"Jitterbug: A New Framework for Jitter-Based Congestion Inference"*
-**Authors**: Esteban Carisimo, Ricky K. P. Mok, David D. Clark, and K. C. Claffy
-**Conference**: Passive and Active Measurement (PAM), March 2022
-**Link**: [https://doi.org/10.1007/978-3-030-98785-5_7](https://doi.org/10.1007/978-3-030-98785-5_7)
+Jitterbug is the software behind the PAM 2022 paper [*Jitterbug: A New Framework for Jitter-Based Congestion Inference*](https://doi.org/10.1007/978-3-030-98785-5_7), by Esteban Carisimo, Ricky K. P. Mok, David D. Clark, and K. C. Claffy. If you use it in your research, please cite the paper. [CITATION.cff](https://github.com/estcarisimo/jitterbug/blob/main/CITATION.cff) holds the same reference for GitHub's "Cite this repository" button.
 
 ```bibtex
 @InProceedings{carisimo2022jitterbug,

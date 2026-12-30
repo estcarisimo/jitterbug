@@ -1,11 +1,11 @@
 # Data sources
 
-Jitterbug can read RTT samples straight from a database query instead of a file. The
-query result is a table like any CSV: it goes through the same column mapping, units,
-row policies, `--series` filters and `--group-by` split (see
-[Input formats](INPUT_FORMATS.md)), so nothing assumes a schema. You write the query,
-and map its columns with `--time-column`, `--rtt-column` and friends, or the `input`
-section of the configuration file.
+Jitterbug can read RTT samples from a database query instead of a file. The query result
+is a table like any CSV. It goes through the same column mapping, units, row policies,
+`--series` filters and `--group-by` split (see [Input formats](INPUT_FORMATS.md)), so
+nothing assumes a schema. You write the query, and you map its columns with
+`--time-column`, `--rtt-column` and the other input flags, or with the `input` section of
+the configuration file.
 
 | Kind | Database | Query language | Extra | Secret from |
 | --- | --- | --- | --- | --- |
@@ -131,7 +131,8 @@ secrets out of the query text itself (see the DuckDB recipes for how).
 
 ## Columns and time
 
-The query decides the columns, so map them as you would for a CSV. Two conveniences:
+The query decides the columns, so map them as you would for a CSV. Two defaults save
+some mapping:
 
 - A **datetime** time column (ClickHouse `DateTime`/`DateTime64`, DuckDB `TIMESTAMP` and
   `TIMESTAMPTZ`, InfluxDB times) is read as datetimes whatever `time_unit` says; naive
@@ -154,8 +155,8 @@ jitterbug inspect influxdb3://influx.lab/probes \
 
 ## DuckDB recipes
 
-DuckDB is the universal adapter: with an in-memory database (`duckdb:`), the query can
-read files and other databases directly. Statements separated by `;` run in order and
+With an in-memory database (`duckdb:`), a DuckDB query can read files and other
+databases directly. Statements separated by `;` run in order and
 the last one returns the rows. Extensions (`sqlite`, `postgres`, `httpfs`) are
 downloaded by DuckDB the first time they are loaded, so that step needs network access.
 
@@ -228,8 +229,15 @@ datasets = DataLoader(InputConfig(group_by=["dst"])).load_series_from_source(sou
 
 `DataLoader.load_from_source`, `load_series_from_source` and `read_raw_source`, and
 `JitterbugAnalyzer.analyze_from_source` and `analyze_series_from_source` mirror their
-file counterparts. `DataLoader.load_from_influxdb(url, token, org, bucket, query)`
-still works for existing code; it now uses the same path (and redaction). To keep
+file counterparts.
+
+`DataLoader.load_from_influxdb(url, token, org, bucket, query)` still runs a Flux query
+for existing code, through the same path and redaction. `_time` is the time and `_value`
+(or `rtt`, `latency`, `values`) the RTT unless `input` maps other columns. `rtt_unit`, the
+row policies and `series` apply. The token is used only for the connection and is never
+written to configuration, logs or results.
+
+To keep
 client libraries' own log records clean in your application, add
 `jitterbug.io.sources.RedactingFilter` to your handlers (or call
 `install_redacting_filter()`).

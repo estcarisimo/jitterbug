@@ -1,14 +1,13 @@
 # Visualization
 
-Jitterbug ships a small set of matplotlib figures for looking at an analysis: the raw
-and minimum RTT series, the detected change points, the congestion periods, and summary
-statistics. They are available from the CLI (`jitterbug visualize`) and from Python
-(`JitterbugPlotter`).
-
-## Installation
+Jitterbug draws five matplotlib figures of an analysis: the raw and minimum RTT series,
+the detected change points, the congestion periods, the confidence of each verdict, and
+summary statistics. Make them
+from the CLI (`jitterbug visualize`) or from Python (`JitterbugPlotter`). Both need the
+`visualization` extra, which adds matplotlib:
 
 ```bash
-uv sync --extra visualization    # adds matplotlib
+uv sync --extra visualization
 ```
 
 ## CLI: `jitterbug visualize`
@@ -114,12 +113,12 @@ the last `analyze*` call.
 The figures are ordinary matplotlib objects, so `%matplotlib inline` shows them. The two
 notebooks in `examples/` (`jitter_dispersion_analysis.ipynb`,
 `kolmogorov_smirnov_analysis.ipynb`) build their own figures with matplotlib directly,
-which is a good starting point for custom layouts.
+which is a starting point for custom layouts.
 
 ### Headless use
 
 Set `MPLBACKEND=Agg` (or `matplotlib.use("Agg")` before importing the plotter) on servers
-and in tests. The test suite does exactly this in `tests/conftest.py`.
+and in tests. The test suite does this in `tests/conftest.py`.
 
 ## Comparing detectors
 

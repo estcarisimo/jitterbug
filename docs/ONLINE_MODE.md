@@ -1,15 +1,18 @@
 # Online mode
 
-Jitterbug's sequential pipeline is retrospective twice over: the offline Bayesian
-detector sees the whole series, and the verdict for a period needs the *next* change
-point to close it. The online mode (`jitterbug.streaming`, commands `jitterbug stream`
-and `jitterbug replay`) runs the same decision rule one RTT sample at a time. Its default
-back end needs the `bcp` extra; the sliding-window back end runs with any detector. The
-results on the paper dataset are pinned in `tests/test_paper_regression.py`
-(`TestOnlineReplay`, `TestOnlineDispersionReplay`, `TestSlidingWindowReplay`,
-`TestStateChangeReplay`, `TestRevisionReplay`); the numbers
-below come from
-`jitterbug replay` and the tools described at the end.
+The online mode infers congestion one RTT sample at a time, with the decision rule of the
+sequential pipeline. Run it with `jitterbug stream` on live samples, with
+`jitterbug replay` on a recording, or from Python with `jitterbug.streaming`. Its default
+back end needs the `bcp` extra. The sliding-window back end runs with any detector.
+
+The sequential pipeline cannot do this as it stands, because it is retrospective twice
+over. The offline Bayesian detector sees the whole series, and the verdict for a period
+needs the *next* change point to close it.
+
+The numbers on this page come from `jitterbug replay` and the tools listed under
+[Reproducing](#reproducing). The results on the paper dataset are pinned in
+`tests/test_paper_regression.py` (`TestOnlineReplay`, `TestOnlineDispersionReplay`,
+`TestSlidingWindowReplay`, `TestStateChangeReplay`, `TestRevisionReplay`).
 
 For alternatives to the default BOCPD settings, see [Bayesian profiles](BAYESIAN_PROFILES.md).
 The guide compares congested and quiet days flagged by each profile.
@@ -54,43 +57,54 @@ with 12 none.
 
 ## Command line
 
-`jitterbug stream` reads `epoch,rtt` lines (seconds, milliseconds; a header line is
-skipped, so is any line that does not parse) from a file or standard input and prints one
+### `jitterbug stream`
+
+`jitterbug stream` reads `epoch,rtt` lines from a file or standard input and prints one
 JSON object per event: change points, provisional verdicts and final verdicts, plus
-[change point revisions](#change-point-revisions) with `--revise-change-points`. `--follow`
-keeps reading a file as it grows (a half-written line is held until its newline arrives);
-`--events verdicts` or `--events change-points` (change points and their revisions) filters
-the output. Samples must arrive in
-time order; an older sample is dropped. When the input ends (or on Ctrl-C with
-`--follow`), the open bin is closed and a summary line goes to standard error, so
-`stream FILE` and `replay FILE` emit the same events.
+[change point revisions](#change-point-revisions) with `--revise-change-points`.
+
+- `epoch` is in seconds and `rtt` in milliseconds. A header line is skipped, and so is any line
+  that does not parse.
+- Samples must arrive in time order. An older sample is dropped.
+- `--follow` keeps reading a file as it grows. A half-written line is held until its
+  newline arrives.
+- `--events verdicts` or `--events change-points` (change points and their revisions)
+  filters the output.
+- When the input ends (or on Ctrl-C with `--follow`), the open bin is closed and a summary
+  line goes to standard error, so `stream FILE` and `replay FILE` emit the same events.
 
 ```bash
 my-probe | jitterbug stream --events verdicts
 jitterbug stream rtts.csv --follow --output events.jsonl
 ```
 
+### ping and fping input
+
 `--format ping` and `--format fping` read the output of `ping -D` and `fping -D` instead of
-`epoch,rtt` lines, so a probe needs no wrapper (the line shapes are in
-[Input formats](INPUT_FORMATS.md#ping-and-fping-output)):
+`epoch,rtt` lines, so a probe needs no wrapper. The line shapes are in
+[Input formats](INPUT_FORMATS.md#ping-and-fping-output). The default, `--format csv`, is
+the `epoch,rtt` reader described above.
 
 ```bash
 ping -D -i 5 example.net | jitterbug stream --format ping --events verdicts
 fping -D -l -p 5000 example.net | jitterbug stream --format fping
 ```
 
-Every reply line with a `[epoch]` timestamp is one sample (its `time=` in milliseconds).
-Headers, timeouts, ICMP errors, duplicate replies and summaries are skipped and counted in
-the summary line. A reply without a timestamp is skipped too, with one warning: the stream
-never substitutes the time it read the line, since the timestamps are what place samples in
-bins. Linux `ping` prints them with `-D`; BSD and macOS `ping` have no such option (their
-`-D` sets the don't-fragment bit), so prefix the lines with moreutils' `ts`:
-`ping -i 5 example.net | ts '[%.s]' | jitterbug stream --format ping`. The default,
-`--format csv`, is the `epoch,rtt` reader described above. A program may buffer its output
-when it writes to a pipe instead of a terminal; if samples arrive in bursts, run the probe
-under `stdbuf -oL` (GNU coreutils) to make its standard output line-buffered. Stream one
-destination per process: replies from several hosts (`fping host1 host2`) would be pooled
-into one series, and the stream warns once when that happens.
+- Every reply line with a `[epoch]` timestamp is one sample (its `time=` in milliseconds).
+  Headers, timeouts, ICMP errors, duplicate replies and summaries are skipped and counted
+  in the summary line.
+- A reply without a timestamp is skipped too, with one warning. The stream never
+  substitutes the time it read the line, since the timestamps are what place samples in
+  bins. Linux `ping` prints them with `-D`. BSD and macOS `ping` have no such option (their
+  `-D` sets the don't-fragment bit), so prefix the lines with moreutils' `ts`:
+  `ping -i 5 example.net | ts '[%.s]' | jitterbug stream --format ping`.
+- A program may buffer its output when it writes to a pipe instead of a terminal. If
+  samples arrive in bursts, run the probe under `stdbuf -oL` (GNU coreutils) to make its
+  standard output line-buffered.
+- Stream one destination per process. Replies from several hosts (`fping host1 host2`)
+  would be pooled into one series, and the stream warns once when that happens.
+
+### `jitterbug replay`
 
 `jitterbug replay` runs a recorded dataset (any input format `analyze` accepts) through
 the same pipeline in time order, prints a summary and, with `--reference`, scores the
@@ -103,17 +117,26 @@ jitterbug replay examples/network_analysis/data/raw.csv --method ks_test \
   --output events.json
 ```
 
-Both commands take `--config` and the most common knobs as flags: `--backend`,
+### Options of both commands
+
+Both commands take `--config` and the most common settings as flags: `--backend`,
 `--method` (`jitter_dispersion` or `ks_test`), `--decision`, `--hazard-lambda`,
 `--min-period-samples`, `--min-time-elapsed`, `--revise-change-points`.
 
+### State changes on the command line
+
 `stream --state-changes` adds [state changes](#state-changes) to the output, each line
-after the events of the sample that caused it, with `"kind": "state_change"`;
-`--events none --state-changes` prints only those. `--on-state-change CMD` runs `CMD` once
-per state change with the event as one JSON line on its standard input. The command line
-is split like a shell would split it but run without a shell, so nothing in the event is
-interpreted; it runs in the background, a failure is reported on standard error, and a
-command still running after 60 s is killed. The stream never waits for it.
+after the events of the sample that caused it, with `"kind": "state_change"`.
+`--events none --state-changes` prints only those.
+
+`--on-state-change CMD` runs `CMD` once per state change, with the event as one JSON line
+on its standard input.
+
+- The command line is split like a shell would split it but run without a shell, so
+  nothing in the event is interpreted.
+- The command runs in the background, and the stream never waits for it.
+- A failure is reported on standard error.
+- A command still running after 60 s is killed.
 
 ```bash
 my-probe | jitterbug stream --events none --state-changes
@@ -347,21 +370,24 @@ in parentheses those the provisional verdict on the revised boundary contradicte
 | dispersion | 60 min | off | 33 / 31 / 15 | 14 of 15 / 0 | 20 / 8 of 30 | 18.1 min | 0 of 31 | 0 (0) | - / - min | - / - min | 29 (0) | 14 of 15 |
 | dispersion | 60 min | 8 (7) | 33 / 31 / 15 | 14 of 15 / 0 | 19 / 13 of 30 | 15.2 min | 0 of 31 | 7 (0) | 30 / 45 min | 285 / 960 min | 29 (6) | 14 of 15 |
 
-Revisions add no change point, no spurious congested period and no provisional flip, and
-no re-judged provisional verdict disagrees with the one it replaces; onset and return
-delays (15 and 135 min median) and every state-change count are unchanged. Six of the
-eight revisions put a boundary in the reference's bin: the MAP rule first reports these
-boundaries (five of them returns to baseline) 15 to 30 min early and moves them onto the
-reference later. One of the six is revised again a bin later, to 15 min after the
-reference; the eighth moves a boundary from 15 to 60 min after the reference, which is
-why 19 instead of 20 boundaries are within 30 min. The ten boundaries still 30 min off are
-reported 30 min late, and a revision cannot move a boundary earlier. Revisions arrive
-late, 4.75 h after the first report at the median and up to 16 h, so they mostly correct
-the record rather than the live signal; re-judging the earlier period's final verdict on
-the revised boundary would not have changed any of them (checked by hand with the KS
-test; the jump and the p-value barely move). With 30 min between change points, 3
-refinements become revisions, but the other 5 still become change points of their own
-(38 change points, 36 periods).
+What the table shows:
+
+- Revisions add no change point, no spurious congested period and no provisional flip, and
+  no re-judged provisional verdict disagrees with the one it replaces. Onset and return
+  delays (15 and 135 min median) and every state-change count are unchanged.
+- Six of the eight revisions put a boundary in the reference's bin: the MAP rule first
+  reports these boundaries (five of them returns to baseline) 15 to 30 min early and moves
+  them onto the reference later. One of the six is revised again a bin later, to 15 min
+  after the reference. The eighth moves a boundary from 15 to 60 min after the reference,
+  which is why 19 instead of 20 boundaries are within 30 min.
+- The ten boundaries still 30 min off are reported 30 min late, and a revision cannot move
+  a boundary earlier.
+- Revisions arrive late, 4.75 h after the first report at the median and up to 16 h, so
+  they mostly correct the record rather than the live signal. Re-judging the earlier
+  period's final verdict on the revised boundary would not have changed any of them
+  (checked by hand with the KS test; the jump and the p-value barely move).
+- With 30 min between change points, 3 refinements become revisions, but the other 5 still
+  become change points of their own (38 change points, 36 periods).
 
 The setting is therefore off by default: it improves placement (mean offset 18.1 to
 15.2 min, 8 to 13 boundaries in the right bin) without changing any verdict, at the cost
@@ -393,17 +419,23 @@ the baseline. A *state change* is a transition at a change point, and its status
   without a jitter change. A final verdict that contradicts the provisional one corrects
   it: `retracted` after `confirmed`, or `confirmed` after `retracted`.
 
-Every update is one event with the change's stable `id` (`<period start>:<from>-><to>`),
-`from_state`, `to_state`, `status`, `change_epoch` (the change point), `emitted_at`,
-`suspected_at` and `confirmed_at` when they happened, the `stage` of the evidence
-(`latency_jump`, `provisional` or `final`) and the evidence itself: `jump_magnitude`,
-`jitter_method`, `jitter_metric`, `has_jitter`, `p_value`, and `n_prev`/`n_curr` (bins for
-the early stage, jitter observations for a verdict). The state before a period is the
-latest evidence on the period before it; if that evidence changes (the `window` back end
-can judge a period after the next one has opened), the changes after it are re-derived
-and those whose direction no longer holds are retracted. "State change" is deliberately
-neutral: a suspected change may turn out to be nothing, and alerting, if wanted, is
-something to build on these events (`--on-state-change`).
+Every update is one event with these fields:
+
+- the change's stable `id` (`<period start>:<from>-><to>`), `from_state`, `to_state` and
+  `status`;
+- `change_epoch` (the change point), `emitted_at`, and `suspected_at` and `confirmed_at`
+  when they happened;
+- the `stage` of the evidence (`latency_jump`, `provisional` or `final`);
+- the evidence itself: `jump_magnitude`, `jitter_method`, `jitter_metric`, `has_jitter`,
+  `p_value`, and `n_prev`/`n_curr` (bins for the early stage, jitter observations for a
+  verdict).
+
+The state before a period is the latest evidence on the period before it. If that evidence
+changes (the `window` back end can judge a period after the next one has opened), the
+changes after it are re-derived and those whose direction no longer holds are retracted.
+
+"State change" is deliberately neutral: a suspected change may turn out to be nothing, and
+alerting, if wanted, is something to build on these events (`--on-state-change`).
 
 Measured with `tools/state_change_sweep.py` on the paper dataset (`bocpd` back end,
 defaults otherwise), each method scored against its own reference. A reference congested
@@ -420,20 +452,24 @@ suspicion to the first verdict on the same period:
 | dispersion | 2 | 23 (14 / 9) | 23 | 0 | 6 | 0 | 13 of 15 | 30 / 150 min | 135 / 135 min |
 | dispersion | 3 | 19 (10 / 9) | 19 | 0 | 10 | 0 | 9 of 15 | 45 / 150 min | 120 / 120 min |
 
-With one bin, every suspected change was later confirmed and none retracted, so a guard
-(several consecutive bins above the threshold) buys nothing here and costs a bin of delay
-per extra bin, while the provisional verdict catches up: with three bins and the KS test,
-most suspicions would come with the verdict itself. The default is one bin. With the KS
-test the suspicion comes 15 min after the onset, 30 min before the provisional verdict;
-returns to baseline are never suspected because the online detector reports them late
-(135 min median), by which time the provisional verdict is ready and confirms them
-directly. With dispersion, whose provisional verdict waits 3 h, both onsets and returns
-are suspected 2.5 h ahead of it. Each method has one suspected onset outside the
-reference and one reference period not suspected: the same episode at the end of the
-data, a 15-minute reference period whose online change point comes 15 min after it ends.
-The KS test misses one more onset, whose change point arrived with the provisional
-verdict. All 29 changes per method end `confirmed`, none corrected by a final verdict,
-consistent with no provisional flips.
+What the table shows:
+
+- With one bin, every suspected change was later confirmed and none retracted. A guard
+  (several consecutive bins above the threshold) therefore buys nothing here and costs a
+  bin of delay per extra bin, while the provisional verdict catches up: with three bins and
+  the KS test, most suspicions would come with the verdict itself. The default is one bin.
+- With the KS test the suspicion comes 15 min after the onset, 30 min before the
+  provisional verdict. Returns to baseline are never suspected because the online detector
+  reports them late (135 min median), by which time the provisional verdict is ready and
+  confirms them directly.
+- With dispersion, whose provisional verdict waits 3 h, both onsets and returns are
+  suspected 2.5 h ahead of it.
+- Each method has one suspected onset outside the reference and one reference period not
+  suspected: the same episode at the end of the data, a 15-minute reference period whose
+  online change point comes 15 min after it ends. The KS test misses one more onset, whose
+  change point arrived with the provisional verdict.
+- All 29 changes per method end `confirmed`, none corrected by a final verdict, consistent
+  with no provisional flips.
 
 The `window` back end emits change points after two stable reruns, an hour or more after
 the fact: with the KS test (rerun every 4 bins) its provisional verdict arrives with the
@@ -453,30 +489,38 @@ pinned in `tests/test_paper_regression.py` (`TestStateChangeReplay`).
 
 ## Back ends compared
 
-The `window` back end is the obvious alternative to a new detector: every `rerun_every_bins`
-closed bins, run the sequential pipeline (the configured detector and jitter method, so it
-also works with `ruptures` and with jitter dispersion) on the trailing `window_hours` of
-samples. A change point is emitted once the detector has placed one within two bins of the
-same spot in `stable_runs` consecutive reruns; change points come out in time order and are
-never retracted. Final verdicts form a contiguous chain whose boundaries are the emitted
-change points. On each rerun, the offline pipeline judges the periods between the emitted
-change points inside the window (the window start stands in for any before it), and the
-period at the end of the chain gets its final verdict once it is closed by an emitted
-change point and has had the same verdict in `stable_runs` consecutive reruns. Judging the
-emitted boundaries, rather than the detector's own periods of each rerun, keeps the chain
-moving when the detector moves a boundary, splits one into two change points a bin or two
-apart, or reports a weak change point that comes and goes between reruns. A closed period
-that the pipeline cannot judge (with dispersion, a period whose previous period has no
-dispersion value yet) is skipped after `stable_runs` reruns, and a period whose start has
-left the window is skipped with a warning; the chain then resumes at the next emitted
-change point. The window start opens the baseline
-period, as the stream start does in the incremental back end; once the window has moved past
-the stream start, anything touching its left edge is ignored. The open period gets a
-provisional verdict from the same two-period rule with the configured jitter method
-(trailing filters for dispersion; `jitter_method` on each event says which). On every event,
-`n_prev` and `n_curr` count the observations the jitter test used: raw jitter samples for
-the KS test, dispersion values for dispersion. The prefix experiment above showed why this
-works: the offline boundaries never move and verdicts rarely flip.
+The `window` back end is the obvious alternative to a new detector. Every
+`rerun_every_bins` closed bins, it runs the sequential pipeline on the trailing
+`window_hours` of samples. It uses the configured detector and jitter method, so it also
+works with `ruptures` and with jitter dispersion.
+
+- **Change points.** A change point is emitted once the detector has placed one within two
+  bins of the same spot in `stable_runs` consecutive reruns. Change points come out in time
+  order and are never retracted.
+- **Final verdicts.** They form a contiguous chain whose boundaries are the emitted change
+  points. On each rerun, the offline pipeline judges the periods between the emitted change
+  points inside the window (the window start stands in for any before it). The period at
+  the end of the chain gets its final verdict once it is closed by an emitted change point
+  and has had the same verdict in `stable_runs` consecutive reruns.
+- **Why the emitted boundaries.** Judging the emitted boundaries, rather than the
+  detector's own periods of each rerun, keeps the chain moving when the detector moves a
+  boundary, splits one into two change points a bin or two apart, or reports a weak change
+  point that comes and goes between reruns.
+- **Skipped periods.** A closed period that the pipeline cannot judge (with dispersion, a
+  period whose previous period has no dispersion value yet) is skipped after `stable_runs`
+  reruns. A period whose start has left the window is skipped with a warning. The chain
+  then resumes at the next emitted change point.
+- **Baseline.** The window start opens the baseline period, as the stream start does in
+  the incremental back end. Once the window has moved past the stream start, anything
+  touching its left edge is ignored.
+- **Provisional verdicts.** The open period gets a provisional verdict from the same
+  two-period rule with the configured jitter method (trailing filters for dispersion;
+  `jitter_method` on each event says which).
+- **Observation counts.** On every event, `n_prev` and `n_curr` count the observations the
+  jitter test used: raw jitter samples for the KS test, dispersion values for dispersion.
+
+The prefix experiment above showed why this works: the offline boundaries never move and
+verdicts rarely flip.
 
 BCP on the paper dataset, each row scored against the paper's reference for its jitter
 method (`jitterbug replay` on the full series; offline, BCP + KS gives 35 periods / 15
@@ -493,30 +537,47 @@ has its own prior and is not affected by that option:
 | Incremental Bayesian (`bocpd`, MAP rule) | dispersion (causal) | 31 / 15 | 14 of 15 | 0 | 20 of 30 | 15 min / 90 min | 135 min / 255 min | 0 of 31 | 1 s |
 | Sliding window, rerun every 4 bins | dispersion (causal) | 36 / 15 | 14 of 15 | 1 | 28 of 30 | 120 min / 135 min | 120 min / 150 min | 1 of 34 | 34 s |
 
-Both back ends recover the same 14 of 15 reference periods, with either jitter method. The incremental detector
-reports onsets within one bin at the median (90 min at worst), sooner than the sliding
-window, whose delay is bounded below by `stable_runs × rerun_every_bins` bins. The sliding window places 28 or 29 of
-the 30 reference boundaries within 30 min, because it sees the whole window when it decides;
-its spurious period is a short one next to a real episode (the hour before the episode of
-December 3, when the minimum RTT is already 2 to 3 ms above the baseline, as in the offline
-run). With the standardized input the offline detector also reports weaker change points,
-some of which come and go between reruns or sit two bins from another one, which the back
-end takes for the same boundary. Up to 2.8 the chain of final verdicts looked for a
-detector period ending at the emitted change point and waited, in those cases, until the
-window had moved past: in the 4-bin KS row, 18 of 36 final verdicts came more than 6 h
-after their period ended, up to 58 h. Judging the emitted boundaries, every final verdict
-of the two 4-bin rows comes within 4 h of the end of its period, 3 h at the median. On
-the 157 windows of the [evaluation dataset](EVALUATION.md) (dispersion, rerun every 4
-bins), the verdicts later than 6 h went from 46 % to 7 % of the final verdicts, and the
-periods left without one from 556 to 64. With more periods judged, the agreement with the
-TSLP labels is that of the offline run (final F1 0.907, offline 0.906, 0.884 before).
-More of the days TSLP calls quiet are flagged too: 17.8 %, against 15.3 % before and
-14.6 % offline. Change points and provisional verdicts
-are not delayed. Rerunning every bin costs about
-0.1 s per bin on this data (BCP on 72 h), cheap for one path and not for thousands; the
-incremental detector costs a fraction of a millisecond per bin. The table is produced by
-`tools/compare_online_backends.py`; the 4-bin window row is pinned in
-`tests/test_paper_regression.py` (`TestSlidingWindowReplay`).
+What the table shows:
+
+- **Recall.** Both back ends recover the same 14 of 15 reference periods, with either
+  jitter method.
+- **Onset delay.** The incremental detector reports onsets within one bin at the median
+  (90 min at worst), sooner than the sliding window, whose delay is bounded below by
+  `stable_runs × rerun_every_bins` bins.
+- **Boundary placement.** The sliding window places 28 or 29 of the 30 reference
+  boundaries within 30 min, because it sees the whole window when it decides.
+- **Spurious period.** The spurious period of the sliding window is a short one next to a
+  real episode (the hour before the episode of December 3, when the minimum RTT is already
+  2 to 3 ms above the baseline, as in the offline run).
+- **Cost.** Rerunning every bin costs about 0.1 s per bin on this data (BCP on 72 h),
+  cheap for one path and not for thousands. The incremental detector costs a fraction of a
+  millisecond per bin.
+
+The table is produced by `tools/compare_online_backends.py`. The 4-bin window row is
+pinned in `tests/test_paper_regression.py` (`TestSlidingWindowReplay`).
+
+### Final verdict delay of the `window` back end
+
+With the standardized input the offline detector reports additional, weaker change
+points. Some of them come and go between reruns or sit two bins from another one, which the back end
+takes for the same boundary. Up to 2.8 the chain of final verdicts looked for a detector
+period ending at the emitted change point and waited, in those cases, until the window had
+moved past. In the 4-bin KS row, 18 of 36 final verdicts came more than 6 h after their
+period ended, up to 58 h.
+
+Judging the emitted boundaries, every final verdict of the two 4-bin rows comes within 4 h
+of the end of its period, 3 h at the median. Change points and provisional verdicts are
+not delayed.
+
+On the 157 windows of the [evaluation dataset](EVALUATION.md) (dispersion, rerun every 4
+bins):
+
+- The verdicts later than 6 h went from 46 % to 7 % of the final verdicts.
+- The periods left without a final verdict went from 556 to 64.
+- With more periods judged, the agreement with the TSLP labels is that of the offline run
+  (final F1 0.907, offline 0.906, 0.884 before).
+- More of the days TSLP calls quiet are flagged too: 17.8 %, against 15.3 % before and
+  14.6 % offline.
 
 ## Reproducing
 

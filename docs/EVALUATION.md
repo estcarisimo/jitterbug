@@ -153,13 +153,14 @@ detectors: it gets change point epochs, congested periods and labels.
 to 284 days (23,770 bins). The Bayesian detector needs time and memory quadratic in the
 number of bins ([Cost of the Bayesian detector](#cost-of-the-bayesian-detector)), so the
 harness cuts **every series into consecutive windows of 15 days** from its first sample
-(`--window-days`) and runs each configuration on each window independently; windows with
-fewer than 192 bins (two days), which are the tails of long series, are dropped
-(`--min-window-bins`). That gives 157 windows of 194 to 1,441 bins. Both detectors get the
-same windows, so the comparison is fair, but for the six long series the result is not what
-`jitterbug analyze` would give on the whole file: a detector's view of the series (the
-prior of `bcp`, the penalty of `ruptures`) is that of 15 days, and a period cannot cross a
-window boundary.
+(`--window-days`) and runs each configuration on each window independently.
+
+- Windows with fewer than 192 bins (two days), which are the tails of long series, are
+  dropped (`--min-window-bins`). That gives 157 windows of 194 to 1,441 bins.
+- Both detectors get the same windows, so the comparison is fair.
+- For the six long series the result is not what `jitterbug analyze` would give on the
+  whole file. A detector's view of the series (the prior of `bcp`, the penalty of
+  `ruptures`) is that of 15 days, and a period cannot cross a window boundary.
 
 A window whose analysis raises an exception counts as reporting nothing and is listed in
 the results (`failed windows`), so a crash cannot pass for a quiet series.
@@ -445,15 +446,18 @@ which was 2.7.0 for these measurements and is 2.8.0 now (`pyodide-src` runs this
 instead).
 
 The numbers below are from one laptop-class machine (4 cores, 7.8 GB) that was running
-other jobs, at `e6db218`, before `bcp` standardized its input: with the standardized
-input (the default since) the level no longer matters, `bcp` reports every edge in both
-workloads, and the `high-level` rows of `torch` cost what the `low-level` rows do (6.9 and
-5.8 CPU seconds at 1,440 bins at `98378ea`). Wall time was unreliable there, so the table
-gives CPU seconds of the process; even those are inflated where the machine was swapping (the CPython rows
-at 5,760 bins). Memory is what the call adds to the process: growth of the peak address
-space natively, growth of the WebAssembly heap in Pyodide (which grows in steps, so those
-values are upper estimates). Read them as orders of magnitude and regenerate them on a
-quiet machine before comparing two commits.
+other jobs, at `e6db218`, before `bcp` standardized its input. Read them as orders of
+magnitude and regenerate them on a quiet machine before comparing two commits.
+
+- **Standardized input.** With the standardized input (the default since) the level no
+  longer matters, `bcp` reports every edge in both workloads, and the `high-level` rows of
+  `torch` cost what the `low-level` rows do (6.9 and 5.8 CPU seconds at 1,440 bins at
+  `98378ea`).
+- **Time.** Wall time was unreliable on that machine, so the table gives CPU seconds of the process.
+  Even those are inflated where the machine was swapping (the CPython rows at 5,760 bins).
+- **Memory** is what the call adds to the process: growth of the peak address space
+  natively, growth of the WebAssembly heap in Pyodide (which grows in steps, so those
+  values are upper estimates).
 
 | bins (days at 15 min) | workload | `torch` CPU s | `numpy` CPU s | `pyodide` CPU s | `ruptures` CPU s | `torch` MB | `numpy` MB | `pyodide` MB | `ruptures` MB |
 |---|---|---|---|---|---|---|---|---|---|
@@ -548,9 +552,13 @@ with the raw one), the probabilities differ by at most 4e-11, and none is closer
 to the threshold of 0.25. `evaluate.py` gives identical results files but for the run
 times, planted changes included, so every table of the [Baseline](#baseline) stands.
 
-What changes in the list above: the time no longer depends on whether `bcp` finds changes;
-the largest series within 1 GB is no longer set by the detector's tables (11,520 bins add
-less memory than 5,760, at 16 s); and at the demos' cap of 3,000 intervals the browser
-needs 1.2 s and 42 MB of heap for the detector instead of 25 s and 445 MB. The demos keep
-their cap, which `ruptures` needs as before; they pin 2.8.0, the first release with this
-function. Not measured: series longer than 11,520 bins, a real browser tab, a GPU.
+What changes in the list above:
+
+- The time no longer depends on whether `bcp` finds changes.
+- The largest series within 1 GB is no longer set by the detector's tables (11,520 bins
+  add less memory than 5,760, at 16 s).
+- At the demos' cap of 3,000 intervals the browser needs 1.2 s and 42 MB of heap for the
+  detector instead of 25 s and 445 MB. The demos keep their cap, which `ruptures` needs as
+  before. They pin 2.8.0, the first release with this function.
+
+Not measured: series longer than 11,520 bins, a real browser tab, a GPU.
