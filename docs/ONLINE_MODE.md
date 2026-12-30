@@ -63,7 +63,7 @@ with 12 none.
 JSON object per event: change points, provisional verdicts and final verdicts, plus
 [change point revisions](#change-point-revisions) with `--revise-change-points`.
 
-- The input is in seconds and milliseconds. A header line is skipped, and so is any line
+- `epoch` is in seconds and `rtt` in milliseconds. A header line is skipped, and so is any line
   that does not parse.
 - Samples must arrive in time order. An older sample is dropped.
 - `--follow` keeps reading a file as it grows. A half-written line is held until its
