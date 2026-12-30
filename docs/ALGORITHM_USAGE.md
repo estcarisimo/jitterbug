@@ -1,150 +1,84 @@
-# Jitterbug Algorithm Usage Guide
+# Running the detectors and jitter methods
 
-This guide demonstrates all available ways to run change point detection algorithms with Jitterbug using the example dataset.
+How to select a change point detector and a jitter method from the command line, a
+configuration file, and Python. To decide which detector to use, see
+[Choosing a detector](ALGORITHM_SELECTION_GUIDE.md).
 
-## Dataset
+The examples use the bundled dataset, `examples/network_analysis/data/raw.csv`: a CSV
+with epoch timestamps and RTT values, 47,163 RTT measurements.
 
-All examples use the comprehensive network analysis dataset:
-- **File**: `examples/network_analysis/data/raw.csv`
-- **Size**: 47,163 RTT measurements
-- **Format**: CSV with epoch timestamps and RTT values
+## What you can select
 
-## Available Algorithms
+| Option | Value | What it is | Needs |
+|---|---|---|---|
+| `--algorithm` | `ruptures` (default) | Fast and accurate detection with several models | Nothing |
+| `--algorithm` | `bcp` | The Bayesian detector evaluated in the PAM 2022 paper | The `bcp` extra |
+| `--method` | `jitter_dispersion` (default) | Analyzes changes in jitter variability | Nothing |
+| `--method` | `ks_test` | Kolmogorov-Smirnov test, a statistical test of a distribution change | Nothing |
 
-Jitterbug supports multiple change point detection algorithms:
-
-1. **Ruptures** (`ruptures`) - Fast and accurate using various models *(included by default)*
-2. **Bayesian Change Point** (`bcp`) - The Bayesian detector evaluated in the PAM 2022 paper *(requires the `bcp` extra)*
-
-### Installing Algorithm Dependencies
+Install the extra from a clone (see [Installation](INSTALLATION.md)):
 
 ```bash
-# From a clone (see docs/INSTALLATION.md)
 uv sync                    # ruptures only
 uv sync --extra bcp        # + the Bayesian detector (bayesian-changepoint, pulls in torch)
 uv sync --extra all        # every optional back end
 ```
 
-## Available Jitter Analysis Methods
-
-1. **Jitter Dispersion** (`jitter_dispersion`) - Analyzes jitter variability changes
-2. **Kolmogorov-Smirnov Test** (`ks_test`) - Statistical distribution change detection
-
----
-
-## Command Line Usage
-
-### Basic Usage (Default Settings)
+## Command line
 
 ```bash
-# Uses default algorithm (ruptures) and method (jitter_dispersion)
-# No additional dependencies required
+# Defaults: ruptures and jitter_dispersion
 jitterbug analyze examples/network_analysis/data/raw.csv
-```
 
-### Ruptures Algorithm *(No additional dependencies required)*
-
-```bash
-# Basic ruptures with default settings
-jitterbug analyze examples/network_analysis/data/raw.csv --algorithm ruptures
-
-# Ruptures with jitter dispersion (default)
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures \
-    --method jitter_dispersion
-
-# Ruptures with Kolmogorov-Smirnov test
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures \
-    --method ks_test
-
-# Ruptures with custom threshold
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures \
-    --threshold 0.15
-
-# Ruptures with high sensitivity
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures \
-    --threshold 0.1 \
-    --method jitter_dispersion
-
-# Ruptures with low sensitivity
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures \
-    --threshold 0.5 \
-    --method ks_test
-```
-
-### Bayesian Change Point Algorithm *(requires the `bcp` extra)*
-
-See [Bayesian profiles](BAYESIAN_PROFILES.md#offline-analysis) to try the experimental
-five-bin threshold with `analyze` or `visualize`.
-
-```bash
-# First install the extra (from a clone):
-uv sync --extra bcp
-
-# Basic Bayesian change point detection
-jitterbug analyze examples/network_analysis/data/raw.csv --algorithm bcp
-
-# Bayesian with jitter dispersion
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp \
-    --method jitter_dispersion
-
-# Bayesian with Kolmogorov-Smirnov test
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp \
-    --method ks_test
-
-# Bayesian with custom threshold
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp \
-    --threshold 0.2
-
-# Bayesian with high sensitivity
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp \
-    --threshold 0.1 \
-    --method jitter_dispersion
-```
-
-### All Combinations
-
-```bash
-# Ruptures + Jitter Dispersion (default)
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures --method jitter_dispersion
-
-# Ruptures + KS Test
+# Any detector with any method
 jitterbug analyze examples/network_analysis/data/raw.csv \
     --algorithm ruptures --method ks_test
-
-# Bayesian + Jitter Dispersion
 jitterbug analyze examples/network_analysis/data/raw.csv \
     --algorithm bcp --method jitter_dispersion
-
-# Bayesian + KS Test
 jitterbug analyze examples/network_analysis/data/raw.csv \
     --algorithm bcp --method ks_test
 
+# Custom threshold: 0.1 is high sensitivity, 0.5 is low sensitivity
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm ruptures --threshold 0.15
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm bcp --threshold 0.2
 ```
 
----
+To try the experimental five-bin threshold of `bcp` with `analyze` or `visualize`, see
+[Bayesian profiles](BAYESIAN_PROFILES.md#offline-analysis).
 
-## Configuration File Usage
-
-### Create Configuration Template
+### Save results and control logging
 
 ```bash
-# Generate configuration template
-jitterbug config --template --output algorithm_config.yaml
+# Save as JSON
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm ruptures --output results.json
+
+# Save as CSV
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm bcp --output results.csv
+
+# Save as Parquet
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm bcp --output results.parquet
+
+# Detailed logging
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm ruptures --verbose
+
+# Quiet output
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm bcp --quiet
 ```
 
-### Example Configuration Files
+`jitterbug --help` lists the commands and `jitterbug analyze --help` lists every option.
 
-#### Ruptures Configuration
+## Configuration file
+
+`jitterbug config --template --output algorithm_config.yaml` writes a template with every
+option. These two files set the detector and the jitter method:
+
 ```yaml
 # ruptures_config.yaml
 change_point_detection:
@@ -164,7 +98,6 @@ output_format: "json"
 verbose: true
 ```
 
-#### Bayesian Configuration
 ```yaml
 # bayesian_config.yaml
 change_point_detection:
@@ -181,38 +114,21 @@ output_format: "json"
 verbose: true
 ```
 
-### Using Configuration Files
-
 ```bash
-# Use ruptures configuration
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --config ruptures_config.yaml
-
-# Use bayesian configuration
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --config bayesian_config.yaml
-
+jitterbug analyze examples/network_analysis/data/raw.csv --config ruptures_config.yaml
+jitterbug analyze examples/network_analysis/data/raw.csv --config bayesian_config.yaml
 ```
 
----
+## Python API
 
-## Python API Usage
-
-### Basic Usage
+`JitterbugConfig()` alone gives the defaults, `ruptures` and `jitter_dispersion`. Set the
+detector in `ChangePointDetectionConfig` and the jitter method in `JitterAnalysisConfig`:
 
 ```python
 from jitterbug import JitterbugAnalyzer, JitterbugConfig
 from jitterbug.models import ChangePointDetectionConfig, JitterAnalysisConfig
 
-# Default configuration (ruptures + jitter_dispersion)
-analyzer = JitterbugAnalyzer(JitterbugConfig())
-results = analyzer.analyze_from_file('examples/network_analysis/data/raw.csv')
-```
-
-### Ruptures Algorithm
-
-```python
-# Ruptures with jitter dispersion
+# ruptures with jitter dispersion
 config = JitterbugConfig(
     change_point_detection=ChangePointDetectionConfig(
         algorithm="ruptures",
@@ -230,10 +146,9 @@ analyzer = JitterbugAnalyzer(config)
 results = analyzer.analyze_from_file('examples/network_analysis/data/raw.csv')
 ```
 
-### Bayesian Algorithm
+For `bcp` with the KS test, build the configuration this way instead:
 
 ```python
-# Bayesian with KS test
 config = JitterbugConfig(
     change_point_detection=ChangePointDetectionConfig(
         algorithm="bcp",
@@ -244,18 +159,14 @@ config = JitterbugConfig(
         significance_level=0.05
     )
 )
-
-analyzer = JitterbugAnalyzer(config)
-results = analyzer.analyze_from_file('examples/network_analysis/data/raw.csv')
 ```
 
-### Algorithm Comparison
+To compare every detector with every method:
 
 ```python
 from jitterbug import JitterbugAnalyzer, JitterbugConfig
 from jitterbug.models import ChangePointDetectionConfig, JitterAnalysisConfig
 
-# Test all algorithms
 algorithms = ['ruptures', 'bcp']
 methods = ['jitter_dispersion', 'ks_test']
 
@@ -281,50 +192,22 @@ for algorithm in algorithms:
 
         results[f"{algorithm}_{method}"] = result
 
-        # Print summary
         summary = analyzer.get_summary_statistics(result)
         print(f"  Congested periods: {summary['congested_periods']}")
         print(f"  Congestion ratio: {summary['congestion_ratio']:.2%}")
         print()
 ```
 
----
+## Which jitter method
 
-## Output and Saving Results
+| | Jitter dispersion | Kolmogorov-Smirnov test |
+|---|---|---|
+| Best for | Network congestion detection | General detection of a distribution change |
+| Strength | Designed for network measurements | A general, well-established statistical test |
+| Weakness | Less general than statistical tests | May be less sensitive to network-specific patterns |
+| Use when | You analyze network RTT data | You want general change detection |
 
-### Save Results to Different Formats
-
-```bash
-# Save as JSON
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures --output results.json
-
-# Save as CSV
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp --output results.csv
-
-# Save as Parquet
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp --output results.parquet
-```
-
-### Verbose Output
-
-```bash
-# Detailed logging
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm ruptures --verbose
-
-# Quiet output
-jitterbug analyze examples/network_analysis/data/raw.csv \
-    --algorithm bcp --quiet
-```
-
----
-
-## Performance Expectations
-
-### Expected Performance for Example Dataset
+## Expected runtime and results on the example dataset
 
 | Detector | Method | Runtime (CLI, median) | Peak memory | Periods / congested |
 |----------|--------|----------------------:|------------:|--------------------:|
@@ -334,77 +217,19 @@ jitterbug analyze examples/network_analysis/data/raw.csv \
 | BCP | Jitter dispersion | 2.64 s | ~470 MiB | 28 / 14 |
 
 Jitterbug 2.3.0 on an Apple M1, Python 3.12, whole `jitterbug analyze` command including
-start-up, 5 runs. The KS test itself takes about 0.13 s and jitter dispersion 0.03 s;
-about 1 s of each run is Python start-up and imports (PyTorch for BCP). Since
-`bcp_standardize` (after 2.6) BCP gives 35 periods / 15 congested on this dataset, at the
-same cost; 28 / 14 is the raw detector input of the measured release. See
-[PERFORMANCE.md](PERFORMANCE.md) for the method and for earlier releases.
+start-up, 5 runs. The KS test itself takes about 0.13 s and jitter dispersion 0.03 s.
+About 1 s of each run is Python start-up and imports (PyTorch for BCP).
 
----
-
-## Algorithm Selection Guide
-
-### When to Use Each Algorithm
-
-#### Ruptures
-- **Best for**: Fast, accurate detection with good performance
-- **Pros**: Fast execution, well-tested, multiple models available
-- **Cons**: May miss subtle changes
-- **Use when**: You need quick results with good accuracy
-
-#### Bayesian Change Point (BCP)
-- **Best for**: Classical statistical approach with uncertainty quantification
-- **Pros**: Provides uncertainty estimates, theoretically grounded
-- **Cons**: Slower execution, requires more memory
-- **Use when**: You need statistical rigor and uncertainty quantification
-- **Input**: by default the detector runs on the minimum RTT standardized with its median
-  and a robust noise scale (`change_point_detection.bcp_standardize: true`), so that
-  detection does not depend on the baseline RTT or on its unit; results stay in the units
-  of the data. `false` restores the raw input of 2.6 and earlier. See
-  [ALGORITHM_SELECTION_GUIDE.md](ALGORITHM_SELECTION_GUIDE.md).
-
-### Method Selection Guide
-
-#### Jitter Dispersion
-- **Best for**: Network congestion detection
-- **Pros**: Domain-specific, designed for network measurements
-- **Cons**: Less general than statistical tests
-- **Use when**: Analyzing network RTT data
-
-#### Kolmogorov-Smirnov Test
-- **Best for**: General distribution change detection
-- **Pros**: General statistical test, well-established
-- **Cons**: May be less sensitive to network-specific patterns
-- **Use when**: You want general change detection
-
----
+Since `bcp_standardize` (after 2.6) BCP gives 35 periods / 15 congested on this dataset,
+at the same cost. 28 / 14 is the raw detector input of the measured release. See
+[Input standardization](ALGORITHM_SELECTION_GUIDE.md#input-standardization-of-bcp) for
+the option and [Runtime across releases](PERFORMANCE.md) for the method and for earlier
+releases.
 
 ## Troubleshooting
 
-### Common Issues
-
-1. **Algorithm not found**: Install required dependencies
-   ```bash
-   uv sync --extra bcp   # the Bayesian detector (bayesian-changepoint + torch)
-   ```
-
-2. **Memory issues**: Reduce dataset size or use different algorithm
-   ```bash
-   # Use ruptures for lower memory usage
-   jitterbug analyze examples/network_analysis/data/raw.csv --algorithm ruptures
-   ```
-
-3. **Slow performance**: Use ruptures algorithm for fastest results
-   ```bash
-   jitterbug analyze examples/network_analysis/data/raw.csv --algorithm ruptures
-   ```
-
-### Getting Help
-
-```bash
-# Show help for analyze command
-jitterbug analyze --help
-
-# Show all available options
-jitterbug --help
-```
+| Problem | Fix |
+|---|---|
+| Algorithm not found | Install the extra: `uv sync --extra bcp` (the Bayesian detector, bayesian-changepoint + torch) |
+| Memory issues | Reduce the dataset size, or use `--algorithm ruptures` for lower memory usage |
+| Slow | Use `--algorithm ruptures` for the fastest results |

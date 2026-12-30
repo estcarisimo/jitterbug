@@ -1,7 +1,9 @@
 # Input formats
 
 What Jitterbug expects from an RTT time series, how it is read, and what happens to
-rows that do not fit.
+rows that do not fit. For the list of file formats, go to [Formats](#formats). To see
+how Jitterbug would read a file you do not know, run
+[`jitterbug inspect`](#inspecting-a-file).
 
 Loading has three steps:
 
@@ -385,27 +387,31 @@ curl -s "https://atlas.ripe.net/api/v2/measurements/1001/results/?probe_ids=6001
 jitterbug analyze atlas.json
 ```
 
-Only `"type": "ping"` results are used; other measurement types (and records that are not
-Atlas results) are skipped and counted in `metadata["skipped_records"]`. Every entry of a
-result's `result` list with an `rtt` (milliseconds) becomes one sample at the result's
-`timestamp` (Unix seconds), so the packets of one result share a timestamp; they are kept
-by default, and `duplicates: min` keeps the lowest RTT of each result. The source is
-`from` (the probe's public address), or `src_addr` when `from` is empty; the destination
-is `dst_addr`, or `dst_name`. `prb_id`, `msm_id` and `src_addr` are kept as columns of the
-raw frame, so they work as `group_by` and `series` keys. Results of several probes,
-measurements or destinations in one file are one series unless you separate them, which
-mixes different paths; a warning says so and `metadata["series"]` counts the (probe,
-measurement, destination) combinations. Analyze each path with
-`--group-by prb_id,msm_id,destination` (or just `--group-by prb_id` for one measurement),
-or keep one with `--series prb_id=6001`; `jitterbug inspect atlas.json` lists the paths
-(see [Several series in one file](#several-series-in-one-file)).
+- Only `"type": "ping"` results are used. Other measurement types (and records that are
+  not Atlas results) are skipped and counted in `metadata["skipped_records"]`.
+- Every entry of a result's `result` list with an `rtt` (milliseconds) becomes one sample
+  at the result's `timestamp` (Unix seconds), so the packets of one result share a
+  timestamp. They are kept by default, and `duplicates: min` keeps the lowest RTT of each
+  result.
+- The source is `from` (the probe's public address), or `src_addr` when `from` is empty.
+  The destination is `dst_addr`, or `dst_name`.
+- `prb_id`, `msm_id` and `src_addr` are kept as columns of the raw frame, so they work as
+  `group_by` and `series` keys.
+- Entries without an `rtt` are skipped and counted: `{"x": "*"}` in
+  `metadata["timeouts"]`, `{"error": ...}` (and anything else) in `metadata["errors"]`,
+  and duplicate replies (`"dup"`) in `metadata["duplicate_replies"]`.
+- Replies outside `(0, 10 000]` ms are dropped and counted in
+  `metadata["dropped_responses"]`, as for scamper.
+- The schema is fixed, so the column and unit settings do not apply. The row policies do.
+- A file with no ping result, or with no reply at all, is an error.
 
-Entries without an `rtt` are skipped and counted: `{"x": "*"}` in `metadata["timeouts"]`,
-`{"error": ...}` (and anything else) in `metadata["errors"]`; duplicate replies (`"dup"`)
-in `metadata["duplicate_replies"]`. Replies outside `(0, 10 000]` ms are dropped and
-counted in `metadata["dropped_responses"]`, as for scamper. The schema is fixed, so the
-column and unit settings do not apply; the row policies do. A file with no ping result,
-or with no reply at all, is an error.
+**One path per series.** Results of several probes, measurements or destinations in one
+file are one series unless you separate them, which mixes different paths. A warning says
+so and `metadata["series"]` counts the (probe, measurement, destination) combinations.
+Analyze each path with `--group-by prb_id,msm_id,destination` (or just
+`--group-by prb_id` for one measurement), or keep one with `--series prb_id=6001`.
+`jitterbug inspect atlas.json` lists the paths (see
+[Several series in one file](#several-series-in-one-file)).
 
 ### Parquet and Arrow
 
@@ -535,13 +541,8 @@ with a source URI or a `sources:` profile in place of the file
 everything on this page, `series` and `group_by` included. Datetime time columns are
 read as datetimes whatever `time_unit` says, and InfluxDB results default to their
 `_time`/`_value` (Flux) or `time` (InfluxDB 3) columns. Credentials come only from
-environment variables. See [Data sources](DATA_SOURCES.md).
-
-`DataLoader.load_from_influxdb(url, token, org, bucket, query)` still runs a Flux query
-for existing code: `_time` is the time and `_value` (or `rtt`, `latency`, `values`) the
-RTT unless `input` maps other columns; `rtt_unit`, the row policies and `series` apply.
-The token is used only for the connection and is never written to configuration, logs
-or results.
+environment variables. See [Data sources](DATA_SOURCES.md), which also covers
+`DataLoader.load_from_influxdb`.
 
 ## Adding a format
 

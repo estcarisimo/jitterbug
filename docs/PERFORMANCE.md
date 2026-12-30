@@ -4,17 +4,21 @@ How long each Jitterbug release takes to analyze the PAM 2022 dataset
 (`examples/network_analysis/data/raw.csv`, 47 163 RTT samples, 1 440 fifteen-minute
 intervals), and where the difference comes from.
 
-**In short:** with the Bayesian detector (BCP + KS, the paper's configuration), the
-current release is **5.9× faster** than 1.0 as each was released (16.6 s → 2.8 s), with
-the same 28 periods and 14 congested. The gain comes from the Bayesian change point
-library (`bayesian-changepoint` 1.2), not from Jitterbug's own code: 1.0's code on today's
-dependencies takes 2.6 s. With ruptures + KS, 2.1 and later are **1.5× faster** than 2.0
-(2.05 s → 1.32 s), and that gain is Jitterbug's: the CSV loader went from 0.73 s to 0.11 s.
-Jitterbug 2.0, with the first PyTorch release of the library, was the slow point: 118 s on
-the CPU, with a different result (34 periods), and more than an hour on the Apple GPU (MPS),
-which that library release picked by default; the current release is **about 40× faster**
-than 2.0 on the CPU. [What changed in the Bayesian library](#what-changed-in-the-bayesian-library)
-lists the work behind the BCP numbers.
+In short:
+
+- **BCP + KS, the paper's configuration.** The current release is **5.9× faster** than 1.0
+  as each was released (16.6 s → 2.8 s), with the same 28 periods and 14 congested. The
+  gain comes from the Bayesian change point library (`bayesian-changepoint` 1.2), not from
+  Jitterbug's own code: 1.0's code on today's dependencies takes 2.6 s.
+- **ruptures + KS.** 2.1 and later are **1.5× faster** than 2.0 (2.05 s → 1.32 s), and
+  that gain is Jitterbug's: the CSV loader went from 0.73 s to 0.11 s.
+- **Jitterbug 2.0 was the slow point**, with the first PyTorch release of the library:
+  118 s on the CPU, with a different result (34 periods), and more than an hour on the
+  Apple GPU (MPS), which that library release picked by default. The current release is
+  **about 40× faster** than 2.0 on the CPU.
+
+[What changed in the Bayesian library](#what-changed-in-the-bayesian-library) lists the
+work behind the BCP numbers.
 
 ## Setup
 
@@ -48,17 +52,21 @@ lists the work behind the BCP numbers.
 - **Check:** every run's results are counted. All releases give 28 periods / 14 congested
   with BCP and 22 / 11 with ruptures, with either jitter method, so the timings compare
   the same analysis. The exception is 2.0 with its own BCP release (34 periods), below.
-  Releases after 2.6 standardize the detector's input by default
-  (`change_point_detection.bcp_standardize`) and give 35 / 15 with BCP; `bcp_standardize:
+
+### Releases after the ones measured here
+
+- **After 2.6.** Releases standardize the detector's input by default
+  (`change_point_detection.bcp_standardize`) and give 35 / 15 with BCP. `bcp_standardize:
   false` gives the 28 / 14 of the releases measured here. The timings below are for that
-  raw input: the detector's run time depends on the data, and with the standardized input
+  raw input. The detector's run time depends on the data, and with the standardized input
   its stage takes about 2.4 times the CPU time on 15-day windows of the
-  `estcarisimo/jitterbug-tslp-rtt` dataset (same memory); see
-  [Algorithm selection](ALGORITHM_SELECTION_GUIDE.md). Releases after 2.7.0 call
-  `offline_changepoint_marginals` of `bayesian-changepoint` 1.3.0 instead: the same change
-  points, with a change point stage of about 0.45 s on this dataset for either input (on
-  the laptop of [Evaluation](EVALUATION.md#cost-of-the-bayesian-detector), where 2.7.0
-  takes 5.5 s with the standardized input and 3.4 s with the raw one).
+  `estcarisimo/jitterbug-tslp-rtt` dataset (same memory). See
+  [Input standardization](ALGORITHM_SELECTION_GUIDE.md#input-standardization-of-bcp).
+- **After 2.7.0.** Releases call `offline_changepoint_marginals` of `bayesian-changepoint`
+  1.3.0 instead: the same change points, with a change point stage of about 0.45 s on this
+  dataset for either input (on the laptop of
+  [Evaluation](EVALUATION.md#cost-of-the-bayesian-detector), where 2.7.0 takes 5.5 s with
+  the standardized input and 3.4 s with the raw one).
 
 ## Results
 

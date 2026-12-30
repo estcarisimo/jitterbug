@@ -39,7 +39,7 @@ pip install "jitterbug-inference[clustering]"      # or: uv sync --extra cluster
       samples of the cluster and of the baseline is significant at
       `jitter_analysis.significance_level` (0.05) **and** its statistic, the largest gap
       between the two empirical distributions, is at least `clustering.min_ks_statistic`
-      (0.1). The p-value alone is not enough; see *Limitations*.
+      (0.1). The p-value alone is not enough; see [Limitations](#limitations).
 5. **Periods.** Each interval takes its cluster's verdict. A temporal smoothing
    (`clustering.min_period_intervals`, default 2) first fills gaps of up to that many
    non-congested intervals inside congestion, then drops congested runs of up to that
@@ -101,7 +101,7 @@ with the same overlap criterion as the sequential regression tests:
 
 Each clustering run takes under a second. The first three rows are pinned in
 `tests/test_paper_regression.py`. The two spurious periods are at the edges of the data;
-see *Limitations*.
+see [Limitations](#limitations).
 
 ## Limitations
 
