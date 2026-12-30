@@ -2,9 +2,14 @@
 Change point detection algorithm implementations.
 """
 
+import importlib.metadata
+import importlib.util
+import inspect
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 
@@ -14,6 +19,58 @@ logger = logging.getLogger(__name__)
 
 _MAD_TO_SIGMA = 1.4826
 """Factor that turns a median absolute deviation into the standard deviation of a Gaussian."""
+
+_RUST_EXTENSION = "bayesian_changepoint_rust"
+"""Import name of the extension module behind ``backend="rust"`` of ``bayesian-changepoint``."""
+
+
+def bcp_backend_arguments(backend: str, entry_point: Callable[..., Any]) -> dict[str, str]:
+    """
+    Keyword arguments that select ``backend`` in a call to ``bayesian-changepoint``.
+
+    ``torch`` adds no argument, so the call is the one every supported release of the
+    library accepts. ``rust`` is checked here, when a detector is created, because the
+    library only looks for its extension module at the first computation.
+
+    Parameters
+    ----------
+    backend : str
+        ``change_point_detection.bcp_backend``.
+    entry_point : Callable
+        The library function or class that will receive the arguments.
+
+    Returns
+    -------
+    dict[str, str]
+        Empty for ``torch``, ``{"backend": "rust"}`` for ``rust``.
+
+    Raises
+    ------
+    ImportError
+        If ``backend`` is ``rust`` and the installed library has no ``backend`` argument,
+        or the extension module is not installed. There is no fallback to ``torch``.
+    """
+    if backend == "torch":
+        return {}
+    if "backend" not in inspect.signature(entry_point).parameters:
+        try:
+            installed = importlib.metadata.version("bayesian-changepoint")
+        except importlib.metadata.PackageNotFoundError:
+            installed = "unknown version"
+        raise ImportError(
+            f"bcp_backend: {backend} is not available: the installed bayesian-changepoint "
+            f"({installed}) has no `backend` argument. No PyPI release has it, 1.3.1 "
+            "included. Install the library and its Rust extension from a checkout of its "
+            "repository, or set bcp_backend: torch."
+        )
+    if importlib.util.find_spec(_RUST_EXTENSION) is None:
+        raise ImportError(
+            f"bcp_backend: {backend} needs the extension module {_RUST_EXTENSION}, which is "
+            "not installed and not on PyPI. Build it from a checkout of the "
+            "bayesian-changepoint repository, with a Rust toolchain: "
+            "pip install ./rust/bcp-py. Or set bcp_backend: torch."
+        )
+    return {"backend": backend}
 
 
 def robust_location_scale(values: np.ndarray) -> tuple[float, float]:
@@ -329,6 +386,9 @@ class BayesianChangePointDetector(BaseChangePointDetector):
                 "(offline_changepoint_marginals). Upgrade it: "
                 "pip install -U 'jitterbug-inference[bcp]'."
             ) from e
+        self._backend_arguments = bcp_backend_arguments(
+            config.bcp_backend, self.offline_changepoint_marginals
+        )
 
     def detect(self, dataset: MinimumRTTDataset) -> list[ChangePoint]:
         """
@@ -372,6 +432,7 @@ class BayesianChangePointDetector(BaseChangePointDetector):
                 prior_function,
                 self.offline_likelihoods.StudentT(device=device),
                 device=device,
+                **self._backend_arguments,
             )
             if hasattr(log_marginals, "detach"):
                 log_marginals = log_marginals.detach().cpu().numpy()

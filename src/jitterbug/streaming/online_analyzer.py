@@ -69,7 +69,7 @@ from typing import Any, Literal
 import numpy as np
 
 from ..analysis.jitter_analyzer import JitterAnalyzer
-from ..detection.algorithms import robust_location_scale
+from ..detection.algorithms import bcp_backend_arguments, robust_location_scale
 from ..models import JitterbugConfig
 from .verdict import PeriodVerdict, two_period_verdict
 
@@ -196,6 +196,9 @@ class OnlineJitterbug:
         self._constant_hazard = constant_hazard
         self._StudentT = StudentT
         self._OnlineDetector = OnlineChangepointDetector
+        self._backend_arguments = bcp_backend_arguments(
+            self.config.change_point_detection.bcp_backend, OnlineChangepointDetector
+        )
         self._detector: Any = None
 
         self._interval_s = self.config.data_processing.minimum_interval_minutes * 60
@@ -332,6 +335,7 @@ class OnlineJitterbug:
                 ),
                 max_run_length=self.streaming.max_run_length,
                 device=self.config.change_point_detection.bcp_device,
+                **self._backend_arguments,
             )
         posterior = self._detector.update(value)
         self._t += 1

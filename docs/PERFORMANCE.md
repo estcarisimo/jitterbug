@@ -202,6 +202,86 @@ measures the offline Student-t detector on 1 000 synthetic points at 0.53 s for 
 24 s for the NumPy original and 108 s for 1.0.0, which also misses changes there; on the
 1 440 RTT intervals here, the same ordering: 0.8 s, 15.5 s and 110 s.
 
+## Rust backend of the Bayesian library (experimental)
+
+`change_point_detection.bcp_backend: rust` runs the Bayesian detectors in the Rust
+extension of `bayesian-changepoint`. The extension is experimental and unpublished: no
+PyPI release has it, and these numbers are for a checkout of the library at commit
+`be9a391`. [Rust backend of `bcp`](ALGORITHM_SELECTION_GUIDE.md#rust-backend-of-bcp-experimental)
+describes the option.
+
+On the paper dataset the detector is 5.5 times as fast in `analyze` and 16 times as fast
+in `replay`. The commands gain 5% and 2%, because the detector is a small part of a run
+that imports and start-up dominate.
+
+| Command | Measured | `torch` (default) | `rust` | `torch` / `rust` |
+|---|---|---:|---:|---:|
+| `analyze`, BCP + KS | Change point stage (s) | 0.452 | 0.082 | 5.5 |
+| | CLI, wall (s), median (min–max) | 11.46 (10.48–11.83) | 10.90 (10.03–11.36) | 1.05 |
+| | CLI, CPU (s) | 10.23 | 9.79 | 1.04 |
+| | CLI, peak RSS (MiB) | 472 | 463 | |
+| `replay`, `bocpd` + KS | Detector calls (s) | 0.721 | 0.045 | 16 |
+| | CLI, wall (s), median (min–max) | 11.38 (11.02–12.39) | 11.19 (10.35–12.03) | 1.02 |
+| | CLI, CPU (s) | 10.52 | 10.08 | 1.04 |
+| | CLI, peak RSS (MiB) | 461 | 456 | |
+
+Both backends give the same results: 35 periods and 15 congested in `analyze`, 31 final
+verdicts and 15 congested in `replay`, with the same change points and the same events.
+The change point probabilities differ by at most 1.3e-12 in `analyze` and 6.9e-6 in
+`replay`.
+
+### Where the time of a `rust` run goes
+
+The stage probe runs the same analysis as the CLI without typer, rich, and matplotlib.
+Medians, in seconds:
+
+| Stage | `analyze` | `replay` |
+|---|---:|---:|
+| Interpreter start-up and exit | 0.66 | 0.66 |
+| Import Jitterbug (pandas, SciPy, NumPy, pydantic) | 4.01 | 4.08 |
+| Import `bayesian-changepoint` (PyTorch) | 3.23 | 3.24 |
+| Import the Rust extension | 0.001 | 0.001 |
+| Load the CSV | 0.30 | 0.31 |
+| Binning (in `replay`, the loop over the 47 163 samples) | 0.15 | 0.44 |
+| Change point detection | 0.08 | 0.05 |
+| Classification (latency jumps, KS test, verdicts) | 0.18 | 0.24 |
+| Output | 0.003 | 0.003 |
+| Whole probe, wall | 8.62 | 9.02 |
+
+The CLI takes about 2.2 s more than the probe, for the imports that the probe leaves out.
+In the `analyze` CLI run with `rust`, the five analysis stages take 0.72 s of 10.90 s (7%).
+Start-up, imports, and exit take the other 93%. One run under `python -X importtime` puts
+4.0 s of the imports in PyTorch, 2.0 s in SciPy, 2.0 s in pandas, 1.0 s in matplotlib, and
+0.6 s in NumPy. The Rust backend does not remove the PyTorch import: the library imports
+PyTorch when it is imported.
+
+### Setup of this comparison
+
+- **Machine:** Intel Core i5-5257U (2 cores, 4 threads), Linux 7.3, Python 3.12.14.
+  Measured on 2026-12-30. The tables above come from a faster machine, where the same
+  `analyze` command took 2.8 s with Jitterbug 2.3.
+- **Software:** Jitterbug 2.10.0 with the option, `bayesian-changepoint` at `be9a391`
+  with its extension built in release mode, PyTorch 2.15.0 (CPU), NumPy 2.5.3, pandas
+  3.1.2, SciPy 1.18.1.
+- **Threads:** one (`OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, and
+  `RAYON_NUM_THREADS` set to 1).
+- **Protocol:** every run is a fresh process. A round runs `torch` once and `rust` once,
+  and the order alternates from round to round. Each row is the median of 9 rounds. The
+  stage rows and the peak RSS come from the process itself.
+- **Outside load:** other work ran on the machine. A round was discarded and repeated when
+  other processes used more than 0.5 CPUs during one of its two runs: 31 rounds were
+  discarded for the 36 that count.
+- **Commands:** `jitterbug analyze raw.csv -a bcp -m ks_test --output out.json` and
+  `jitterbug replay raw.csv --method ks_test --output out.json`, with and without
+  `--bcp-backend rust`.
+
+To regenerate the numbers, run these commands in an environment that has the extension:
+
+```bash
+python tools/benchmark_bcp_backends.py time --rounds 9
+python tools/benchmark_bcp_backends.py compare
+```
+
 ## Limitations
 
 - The MPS result is specific to Apple silicon; on a machine with CUDA, BCP 1.0 would have

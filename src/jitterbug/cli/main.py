@@ -100,6 +100,12 @@ QUERY_OPTION = typer.Option(
     help="Query to run on a database source (SQL; Flux for influxdb2; replaces the "
     "profile's query)",
 )
+BCP_BACKEND_OPTION = typer.Option(
+    None,
+    "--bcp-backend",
+    help="Implementation of the Bayesian detector: torch (default) or rust (experimental; "
+    "needs the unpublished Rust extension of bayesian-changepoint)",
+)
 QUERY_FILE_OPTION = typer.Option(
     None, "--query-file", help="File holding the query to run on a database source"
 )
@@ -276,6 +282,7 @@ def _apply_overrides(
     algorithm: str | None = None,
     threshold: float | None = None,
     bcp_mass_threshold: float | None = None,
+    bcp_backend: str | None = None,
     output_format: str | None = None,
     verbose: bool = False,
     mode: str | None = None,
@@ -298,6 +305,10 @@ def _apply_overrides(
         if data["change_point_detection"]["algorithm"] != "bcp":
             raise typer.BadParameter("--bcp-mass-threshold requires --algorithm bcp")
         data["change_point_detection"]["bcp_mass_threshold"] = bcp_mass_threshold
+    if bcp_backend is not None:
+        if data["change_point_detection"]["algorithm"] != "bcp":
+            raise typer.BadParameter("--bcp-backend requires --algorithm bcp")
+        data["change_point_detection"]["bcp_backend"] = bcp_backend
     if output_format is not None:
         data["output_format"] = output_format
     if verbose:
@@ -319,6 +330,7 @@ def _apply_streaming_overrides(
     min_period_samples: int | None = None,
     min_time_elapsed: int | None = None,
     revise_change_points: bool | None = None,
+    bcp_backend: str | None = None,
     verbose: bool = False,
 ) -> JitterbugConfig:
     """Return a copy of ``base`` with the online-mode flags that were actually given."""
@@ -337,6 +349,16 @@ def _apply_streaming_overrides(
         data["streaming"]["min_time_elapsed"] = min_time_elapsed
     if revise_change_points is not None:
         data["streaming"]["revise_change_points"] = revise_change_points
+    if bcp_backend is not None:
+        # The bocpd back end always runs the Bayesian detector; window runs the offline one.
+        if (
+            data["streaming"]["backend"] == "window"
+            and data["change_point_detection"]["algorithm"] != "bcp"
+        ):
+            raise typer.BadParameter(
+                "--bcp-backend with --backend window requires change_point_detection.algorithm: bcp"
+            )
+        data["change_point_detection"]["bcp_backend"] = bcp_backend
     if verbose:
         data["verbose"] = True
     return _revalidate(base, data)
@@ -398,6 +420,7 @@ def analyze(
         "--bcp-mass-threshold",
         help="Also require the five-bin BCP sum to exceed this value (experimental).",
     ),
+    bcp_backend: str | None = BCP_BACKEND_OPTION,
     mode: str | None = typer.Option(
         None,
         "--mode",
@@ -453,6 +476,7 @@ def analyze(
             algorithm=algorithm,
             threshold=threshold,
             bcp_mass_threshold=bcp_mass_threshold,
+            bcp_backend=bcp_backend,
             output_format=output_format,
             verbose=verbose,
             mode=mode,
@@ -826,6 +850,7 @@ def visualize(
         "--bcp-mass-threshold",
         help="Also require the five-bin BCP sum to exceed this value (experimental).",
     ),
+    bcp_backend: str | None = BCP_BACKEND_OPTION,
     mode: str | None = typer.Option(
         None,
         "--mode",
@@ -881,6 +906,7 @@ def visualize(
             algorithm=algorithm,
             threshold=threshold,
             bcp_mass_threshold=bcp_mass_threshold,
+            bcp_backend=bcp_backend,
             verbose=verbose,
             mode=mode,
             clustering_algorithm=clustering_algorithm,
@@ -1075,6 +1101,7 @@ def stream(
         "--revise-change-points/--no-revise-change-points",
         help="Report MAP refinements of the last change point as revisions (bocpd, map rule)",
     ),
+    bcp_backend: str | None = BCP_BACKEND_OPTION,
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Enable verbose logging"),
 ) -> None:
     """
@@ -1143,6 +1170,7 @@ def stream(
             min_period_samples=min_period_samples,
             min_time_elapsed=min_time_elapsed,
             revise_change_points=revise_change_points,
+            bcp_backend=bcp_backend,
             verbose=verbose,
         )
         online = create_online_analyzer(jitterbug_config)
@@ -1288,6 +1316,7 @@ def replay(
         "--revise-change-points/--no-revise-change-points",
         help="Report MAP refinements of the last change point as revisions (bocpd, map rule)",
     ),
+    bcp_backend: str | None = BCP_BACKEND_OPTION,
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Enable verbose logging"),
 ) -> None:
     """
@@ -1320,6 +1349,7 @@ def replay(
             min_period_samples=min_period_samples,
             min_time_elapsed=min_time_elapsed,
             revise_change_points=revise_change_points,
+            bcp_backend=bcp_backend,
             verbose=verbose,
         )
         jitterbug_config = _apply_input_overrides(

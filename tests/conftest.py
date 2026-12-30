@@ -1,5 +1,6 @@
 """Shared fixtures: small synthetic RTT series with known structure."""
 
+import importlib.util
 import os
 from datetime import UTC, datetime, timedelta
 
@@ -26,6 +27,18 @@ os.environ["MPLBACKEND"] = "Agg"
 os.environ["COLUMNS"] = "200"
 
 T0 = datetime(2024, 1, 1, tzinfo=UTC)
+
+HAS_BCP = importlib.util.find_spec("bayesian_changepoint_detection") is not None
+HAS_RUST_BACKEND = HAS_BCP and importlib.util.find_spec("bayesian_changepoint_rust") is not None
+needs_rust_backend = pytest.mark.skipif(
+    not HAS_RUST_BACKEND, reason="Rust extension of bayesian-changepoint not installed"
+)
+"""`bcp_backend: rust` can run: the extension is built from a checkout, it is not on PyPI."""
+needs_bcp_without_rust_backend = pytest.mark.skipif(
+    not HAS_BCP or HAS_RUST_BACKEND,
+    reason="needs the bcp extra without the Rust extension",
+)
+"""The environment of a PyPI install, where `bcp_backend: rust` must fail."""
 
 
 def make_measurements(

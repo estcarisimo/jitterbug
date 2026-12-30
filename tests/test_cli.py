@@ -6,11 +6,14 @@ import json
 from pathlib import Path
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 import jitterbug
-from jitterbug.cli.main import app
+from jitterbug.cli.main import _apply_overrides, _apply_streaming_overrides, app
 from jitterbug.models import JitterbugConfig
+
+from .conftest import needs_bcp_without_rust_backend
 
 EXAMPLE_CSV = (
     Path(__file__).resolve().parents[1] / "examples" / "network_analysis" / "data" / "raw.csv"
@@ -745,3 +748,44 @@ def test_mass_option_requires_bcp(command: str) -> None:
     result = runner.invoke(app, [command, str(EXAMPLE_CSV), "--bcp-mass-threshold", "0.5"])
     assert result.exit_code != 0
     assert "requires" in result.output, result.output
+
+
+def test_bcp_backend_override() -> None:
+    base = JitterbugConfig()
+    assert "bcp_backend" not in base.model_dump()["change_point_detection"]
+    config = _apply_overrides(base, algorithm="bcp", bcp_backend="rust")
+    assert config.change_point_detection.bcp_backend == "rust"
+    assert _apply_overrides(config, threshold=0.5).change_point_detection.bcp_backend == "rust"
+    assert (
+        _apply_streaming_overrides(base, bcp_backend="rust").change_point_detection.bcp_backend
+        == "rust"
+    )
+    # The flag is refused where no Bayesian detector would run.
+    with pytest.raises(typer.BadParameter, match="requires --algorithm bcp"):
+        _apply_overrides(base, bcp_backend="rust")
+    with pytest.raises(typer.BadParameter, match="algorithm: bcp"):
+        _apply_streaming_overrides(base, backend="window", bcp_backend="rust")
+    with pytest.raises(ValueError):
+        _apply_overrides(base, algorithm="bcp", bcp_backend="numpy")
+
+
+@needs_bcp_without_rust_backend
+@pytest.mark.parametrize(
+    "command, output_option",
+    [
+        (["analyze", "-a", "bcp"], "--output"),
+        (["visualize", "-a", "bcp"], "--output-dir"),
+        (["replay"], "--output"),
+        (["stream"], "--output"),
+    ],
+)
+def test_bcp_backend_rust_fails_with_the_published_library(
+    command: list[str], output_option: str, tmp_path: Path
+):
+    """Every command passes the flag on, and there is no silent fallback to torch."""
+    output = tmp_path / "out"
+    args = [command[0], str(EXAMPLE_CSV), *command[1:], "--bcp-backend", "rust"]
+    result = runner.invoke(app, [*args, output_option, str(output)])
+    assert result.exit_code == 1, result.output
+    assert "bcp_backend: rust" in result.output
+    assert not output.is_file()
