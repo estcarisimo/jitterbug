@@ -558,7 +558,7 @@ pinned in `tests/test_paper_regression.py` (`TestSlidingWindowReplay`).
 
 ### Late final verdicts of the `window` back end, up to 2.8
 
-With the standardized input the offline detector also reports weaker change points. Some
+With the standardized input the offline detector reports weaker change points too. Some
 of them come and go between reruns or sit two bins from another one, which the back end
 takes for the same boundary. Up to 2.8 the chain of final verdicts looked for a detector
 period ending at the emitted change point and waited, in those cases, until the window had

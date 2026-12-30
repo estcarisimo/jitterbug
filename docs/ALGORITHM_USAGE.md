@@ -38,11 +38,21 @@ jitterbug analyze examples/network_analysis/data/raw.csv \
 jitterbug analyze examples/network_analysis/data/raw.csv \
     --algorithm bcp --method ks_test
 
-# Custom threshold: 0.1 is high sensitivity, 0.5 is low sensitivity
+# Custom threshold
 jitterbug analyze examples/network_analysis/data/raw.csv \
     --algorithm ruptures --threshold 0.15
 jitterbug analyze examples/network_analysis/data/raw.csv \
     --algorithm bcp --threshold 0.2
+
+# High sensitivity
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm ruptures --threshold 0.1
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm bcp --threshold 0.1
+
+# Low sensitivity
+jitterbug analyze examples/network_analysis/data/raw.csv \
+    --algorithm ruptures --threshold 0.5 --method ks_test
 ```
 
 To try the experimental five-bin threshold of `bcp` with `analyze` or `visualize`, see
@@ -76,8 +86,8 @@ jitterbug analyze examples/network_analysis/data/raw.csv \
 
 ## Configuration file
 
-`jitterbug config --template --output algorithm_config.yaml` writes a template with every
-option. These two files set the detector and the jitter method:
+`jitterbug config --template --output algorithm_config.yaml` writes a configuration
+template. These two files set the detector and the jitter method:
 
 ```yaml
 # ruptures_config.yaml

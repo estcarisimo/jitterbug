@@ -116,10 +116,10 @@ empirical-Bayes choice of the prior's location and scale (`mu0 = median`,
 change points unchanged. Change point times, jump magnitudes, and everything else in the
 results stay in the units of the data.
 
-**What it costs.** The standardization itself costs under a millisecond. Up to 2.7.0 the
-detector's run time depended on the data, and with the standardized input it finds about
-three times as many change points. On 157 windows of 15 days (about 1,400 bins each) of
-the
+**What it costs.** The standardization itself costs under a millisecond. With the
+standardized input the detector finds about three times as many change points. Up to
+2.7.0 its run time also depended on the data. On 157 windows of 15 days (about 1,400
+bins each) of the
 [`estcarisimo/jitterbug-tslp-rtt`](https://huggingface.co/datasets/estcarisimo/jitterbug-tslp-rtt)
 dataset, the detection stage took 2.4 times the CPU time of the raw input (median 2.8 s
 to 6.8 s, largest 6.8 s to 14.7 s, on a 4-core laptop). Peak memory was the same (about
