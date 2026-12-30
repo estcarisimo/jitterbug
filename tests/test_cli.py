@@ -770,20 +770,22 @@ def test_bcp_backend_override() -> None:
 
 
 @needs_bcp_without_rust_backend
-@pytest.mark.parametrize("command", [["analyze", "-a", "bcp"], ["replay"]])
-def test_bcp_backend_rust_fails_with_the_published_library(command: list[str], tmp_path: Path):
-    """No silent fallback: the command fails and writes nothing."""
-    output = tmp_path / "out.json"
-    args = [
-        command[0],
-        str(EXAMPLE_CSV),
-        *command[1:],
-        "--bcp-backend",
-        "rust",
-        "--output",
-        str(output),
-    ]
-    result = runner.invoke(app, args)
+@pytest.mark.parametrize(
+    "command, output_option",
+    [
+        (["analyze", "-a", "bcp"], "--output"),
+        (["visualize", "-a", "bcp"], "--output-dir"),
+        (["replay"], "--output"),
+        (["stream"], "--output"),
+    ],
+)
+def test_bcp_backend_rust_fails_with_the_published_library(
+    command: list[str], output_option: str, tmp_path: Path
+):
+    """Every command passes the flag on, and there is no silent fallback to torch."""
+    output = tmp_path / "out"
+    args = [command[0], str(EXAMPLE_CSV), *command[1:], "--bcp-backend", "rust"]
+    result = runner.invoke(app, [*args, output_option, str(output)])
     assert result.exit_code == 1, result.output
     assert "bcp_backend: rust" in result.output
-    assert not output.exists()
+    assert not output.is_file()

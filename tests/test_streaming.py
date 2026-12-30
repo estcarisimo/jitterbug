@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import inspect
+import sys
+import types
 
 import numpy as np
 import pytest
@@ -890,6 +893,58 @@ def test_rust_backend_emits_the_events_of_torch(decision: str) -> None:
         rtol=0,
         atol=1e-4,
     )
+
+
+@pytest.mark.parametrize("bcp_backend, expected", [("torch", {}), ("rust", {"backend": "rust"})])
+def test_bcp_backend_reaches_the_online_detector(
+    bcp_backend: str, expected: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`rust` is passed on, and `torch` adds no argument (fake library that has `backend`)."""
+    received: list[dict] = []
+
+    class OnlineChangepointDetector:
+        def __init__(self, hazard, likelihood, max_run_length=None, device=None, **kwargs):
+            received.append(kwargs)
+            self.t = 0
+
+        def update(self, value: float) -> np.ndarray:
+            self.t += 1
+            posterior = np.zeros(self.t + 1)
+            posterior[-1] = 1.0  # one segment since the start: no change point
+            return posterior
+
+    OnlineChangepointDetector.__init__.__signature__ = inspect.signature(  # type: ignore[attr-defined]
+        lambda self, hazard, likelihood, max_run_length=None, device=None, *, backend="torch": None
+    )
+    pkg = "bayesian_changepoint_detection"
+    submodules = {
+        "hazard_functions": {"constant_hazard": lambda lam, r: None},
+        "online_likelihoods": {"StudentT": lambda **kwargs: None},
+        "streaming": {"OnlineChangepointDetector": OnlineChangepointDetector},
+    }
+    package = types.ModuleType(pkg)
+    monkeypatch.setitem(sys.modules, pkg, package)
+    for name, attrs in submodules.items():
+        module = types.ModuleType(f"{pkg}.{name}")
+        module.__dict__.update(attrs)
+        setattr(package, name, module)
+        monkeypatch.setitem(sys.modules, f"{pkg}.{name}", module)
+    find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, package=None: (
+            object() if name == "bayesian_changepoint_rust" else find_spec(name, package)
+        ),
+    )
+
+    config = _config()
+    config.change_point_detection.bcp_backend = bcp_backend  # type: ignore[assignment]
+    online = create_online_analyzer(config)
+    for i in range(40):
+        online.push(1_700_000_000.0 + i * INTERVAL_S, 10.0 + (i % 3))
+    online.flush()
+    assert received == [expected]
 
 
 @needs_bcp_without_rust_backend

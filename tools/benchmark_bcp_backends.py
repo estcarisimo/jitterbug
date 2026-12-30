@@ -418,12 +418,13 @@ def cpu_name() -> str:
 
 
 def main() -> int:
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument("--data", type=Path, default=RAW_CSV, help="RTT file (default: paper)")
+    shared.add_argument("--output", type=Path, help="Write the report as JSON")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data", type=Path, default=RAW_CSV, help="RTT file (default: paper)")
-    parser.add_argument("--output", type=Path, help="Write the report as JSON")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("compare", help="Differences in results between the backends")
-    timing = sub.add_parser("time", help="Run time of the backends")
+    sub.add_parser("compare", parents=[shared], help="Differences in results between the backends")
+    timing = sub.add_parser("time", parents=[shared], help="Run time of the backends")
     timing.add_argument("--rounds", type=int, default=7, help="Clean rounds per command")
     timing.add_argument(
         "--max-outside-load",
