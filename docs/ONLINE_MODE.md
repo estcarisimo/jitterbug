@@ -121,7 +121,9 @@ jitterbug replay examples/network_analysis/data/raw.csv --method ks_test \
 
 Both commands take `--config` and the most common settings as flags: `--backend`,
 `--method` (`jitter_dispersion` or `ks_test`), `--decision`, `--hazard-lambda`,
-`--min-period-samples`, `--min-time-elapsed`, `--revise-change-points`.
+`--min-period-samples`, `--min-time-elapsed`, `--revise-change-points`. `--bcp-backend rust`
+runs the Bayesian detector in the experimental
+[Rust backend](ALGORITHM_SELECTION_GUIDE.md#rust-backend-of-bcp-experimental).
 
 ### State changes on the command line
 

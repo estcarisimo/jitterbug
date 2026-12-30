@@ -44,6 +44,7 @@ All settings go in the `change_point_detection` section of the configuration fil
 | `ruptures_model` | Kernel of `ruptures`. `rbf` (radial basis function) is the default and good for most cases. `l1` is good for sparse changes, `l2` for gradual changes, and `normal` for Gaussian data. |
 | `ruptures_penalty` | Controls the number of change points of `ruptures` (1 to 100, default 10). A higher penalty gives fewer change points. |
 | `bcp_standardize` | Standardize the input of `bcp` with its median and a robust noise scale (default `true`). `false` feeds it the raw minimum RTT. See [Input standardization](#input-standardization-of-bcp). |
+| `bcp_backend` | Experimental. `rust` runs `bcp` in the Rust extension of `bayesian-changepoint` instead of PyTorch (default `torch`). See [Rust backend](#rust-backend-of-bcp-experimental). |
 
 The defaults:
 
@@ -130,6 +131,49 @@ Later releases compute the same probabilities without the detector's tables
 depends on the data. On the same windows the stage takes a median of 0.46 s with the
 standardized input and 0.44 s with the raw one, in under 20 MiB. See
 [Cost of the Bayesian detector](EVALUATION.md#cost-of-the-bayesian-detector).
+
+## Rust backend of `bcp` (experimental)
+
+`bcp_backend: rust` runs the Bayesian detector in the Rust extension of
+`bayesian-changepoint` instead of PyTorch. The default is `torch`. The option applies to
+the `bcp` detector of `analyze` and `visualize`, and to both back ends of the
+[online mode](ONLINE_MODE.md).
+
+```yaml
+change_point_detection:
+  algorithm: bcp
+  bcp_backend: rust
+```
+
+```bash
+jitterbug analyze data.csv --algorithm bcp --bcp-backend rust
+jitterbug stream --bcp-backend rust
+```
+
+**Requirements.** No PyPI release of `bayesian-changepoint` has the Rust backend, 1.3.1
+included, so the `bcp` extra does not install it. Install the library and its extension
+module from a checkout of
+[its repository](https://github.com/hildensia/bayesian_changepoint_detection), with a
+Rust toolchain:
+
+```bash
+pip install /path/to/bayesian_changepoint_detection
+pip install /path/to/bayesian_changepoint_detection/rust/bcp-py
+```
+
+**No fallback.** With `bcp_backend: rust`, Jitterbug stops with an error when the
+installed library has no `backend` argument or when the extension module is missing. It
+never runs `torch` instead. The Rust backend runs on the CPU only, so `bcp_device` must
+be `cpu`.
+
+**Results.** On the paper dataset both backends report the same change points, the same
+periods, and the same online events. The change point probabilities differ by at most
+1.3e-12 in `analyze` and 6.9e-6 in the online mode, where PyTorch keeps the posterior in
+float32. [Runtime across releases](PERFORMANCE.md#rust-backend-of-the-bayesian-library-experimental)
+has the timings.
+
+**Configuration dumps.** `bcp_backend` is left out of dumps while it is `torch`. Result
+files and templates of runs that do not ask for `rust` keep the bytes they had.
 
 ## Write your own detector
 

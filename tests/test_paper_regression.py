@@ -20,7 +20,11 @@ import pytest
 from numpy.testing import assert_allclose
 
 from jitterbug import JitterbugAnalyzer, JitterbugConfig
+from jitterbug.io import DataLoader
 from jitterbug.models import CongestionInferenceResult
+from jitterbug.streaming import replay
+
+from .conftest import needs_rust_backend
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "examples" / "network_analysis"
 RAW_CSV = DATA_DIR / "data" / "raw.csv"
@@ -504,3 +508,56 @@ def test_clustering_ks_statistic_separates_congested_clusters() -> None:
     same_latency = [c for c in clusters if c["latency_jump"] < 0.1]
     assert same_latency and all(c["ks_statistic"] < minimum for c in same_latency)
     assert all(c["ks_statistic"] > 2 * minimum for c in clusters if c["is_congested"])
+
+
+@pytest.mark.slow
+@needs_rust_backend
+class TestRustBackend:
+    """`bcp_backend: rust` against the default on the paper dataset: the same results."""
+
+    @staticmethod
+    def config(bcp_backend: str) -> JitterbugConfig:
+        config = JitterbugConfig()
+        config.change_point_detection.algorithm = "bcp"  # type: ignore[assignment]
+        config.change_point_detection.bcp_backend = bcp_backend  # type: ignore[assignment]
+        config.jitter_analysis.method = "ks_test"  # type: ignore[assignment]
+        return config
+
+    def test_batch_results_are_those_of_torch(self) -> None:
+        change_points, results = {}, {}
+        for backend in ("torch", "rust"):
+            analyzer = JitterbugAnalyzer(self.config(backend))
+            results[backend] = analyzer.analyze_from_file(RAW_CSV).model_dump()
+            results[backend]["metadata"].pop("config")
+            change_points[backend] = analyzer.change_points
+        assert len(results["rust"]["inferences"]) == 35
+        assert results["rust"] == results["torch"]
+        assert [cp.epoch for cp in change_points["rust"]] == [
+            cp.epoch for cp in change_points["torch"]
+        ]
+        assert_allclose(
+            [cp.confidence for cp in change_points["rust"]],
+            [cp.confidence for cp in change_points["torch"]],
+            rtol=0,
+            atol=1e-9,
+        )
+
+    def test_online_events_are_those_of_torch(self) -> None:
+        dataset = DataLoader().load_from_file(RAW_CSV)
+        events = {
+            backend: [event.to_dict() for event in replay(dataset, self.config(backend))]
+            for backend in ("torch", "rust")
+        }
+        probabilities = {
+            backend: [event.pop("detector_probability") for event in events[backend]]
+            for backend in events
+        }
+        assert sum(event["kind"] == "change_point" for event in events["rust"]) == 33
+        assert events["rust"] == events["torch"]
+        # The torch posterior is float32.
+        assert_allclose(
+            [p for p in probabilities["rust"] if p is not None],
+            [p for p in probabilities["torch"] if p is not None],
+            rtol=0,
+            atol=1e-4,
+        )

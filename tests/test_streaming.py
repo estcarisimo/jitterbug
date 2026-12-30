@@ -9,6 +9,9 @@ import pytest
 from numpy.testing import assert_allclose
 
 from jitterbug.models import JitterbugConfig, StreamingConfig
+from jitterbug.streaming import create_online_analyzer
+
+from .conftest import needs_bcp_without_rust_backend, needs_rust_backend
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("bayesian_changepoint_detection") is None,
@@ -854,3 +857,47 @@ def test_window_backend_moves_past_a_period_the_pipeline_cannot_judge() -> None:
     """
     events, t0 = _scripted_window_run([0, 4, 40, 60, 90], "jitter_dispersion")
     assert _finals_in_bins(events, t0) == [(40, 60, 72, True), (60, 90, 100, False)]
+
+
+def _events_with(bcp_backend: str, **streaming: object) -> list:
+    config = _config(**streaming)
+    config.change_point_detection.bcp_backend = bcp_backend  # type: ignore[assignment]
+    online = create_online_analyzer(config)
+    for e, r in zip(*_synthetic(np.random.default_rng(0)), strict=True):
+        online.push(float(e), float(r))
+    online.flush()
+    return online.events
+
+
+@needs_rust_backend
+@pytest.mark.parametrize("decision", ["map", "lag", "window"])
+def test_rust_backend_emits_the_events_of_torch(decision: str) -> None:
+    """Same events; the probabilities differ by float32 rounding of the torch posterior."""
+    torch_events, rust_events = (
+        [event.to_dict() for event in _events_with(backend, decision=decision)]
+        for backend in ("torch", "rust")
+    )
+    probabilities = [
+        [event.pop("detector_probability") for event in events]
+        for events in (torch_events, rust_events)
+    ]
+    assert rust_events == torch_events
+    assert any(event["kind"] == "change_point" for event in rust_events)
+    assert [p is None for p in probabilities[0]] == [p is None for p in probabilities[1]]
+    assert_allclose(
+        [p for p in probabilities[1] if p is not None],
+        [p for p in probabilities[0] if p is not None],
+        rtol=0,
+        atol=1e-4,
+    )
+
+
+@needs_bcp_without_rust_backend
+@pytest.mark.parametrize("backend", ["bocpd", "window"])
+def test_rust_backend_fails_with_the_published_library(backend: str) -> None:
+    """No fallback to torch: the online analyzer is not even created."""
+    config = _config(backend=backend)
+    config.change_point_detection.algorithm = "bcp"
+    config.change_point_detection.bcp_backend = "rust"
+    with pytest.raises(ImportError, match="bcp_backend: rust"):
+        create_online_analyzer(config)

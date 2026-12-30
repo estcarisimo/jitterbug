@@ -52,6 +52,11 @@ class ChangePointDetectionConfig(BaseModel):
         ``bcp`` only. Run the Bayesian detector on ``(x - median) / scale``, with a robust
         noise scale, so that detection does not depend on the baseline RTT or on its unit
         (default). ``False`` feeds it the raw minimum RTT, as up to 2.6.
+    bcp_backend : Literal['torch', 'rust']
+        Experimental. ``rust`` runs the Bayesian detectors, offline and online, in the
+        Rust extension of ``bayesian-changepoint``, which no PyPI release has yet. It
+        needs ``bcp_device: cpu``, and fails when the extension is missing. Left out of
+        dumps while ``torch`` (default).
     """
 
     algorithm: Literal["bcp", "ruptures"] = Field(
@@ -93,6 +98,15 @@ class ChangePointDetectionConfig(BaseModel):
         description="Experimental BCP threshold on the expected number of changes in five bins",
     )
 
+    bcp_backend: Literal["torch", "rust"] = Field(
+        default="torch",
+        description=(
+            "Experimental. Implementation that runs the Bayesian detectors: torch "
+            "(default), or rust for the Rust extension of bayesian-changepoint, which is "
+            "not on PyPI. rust runs on the CPU only and never falls back to torch."
+        ),
+    )
+
     @field_validator("threshold")
     @classmethod
     def validate_threshold(cls, v: float) -> float:
@@ -106,6 +120,23 @@ class ChangePointDetectionConfig(BaseModel):
         if v <= 0:
             raise ValueError("Minimum time elapsed must be positive")
         return v
+
+    @model_validator(mode="after")
+    def validate_rust_backend_device(self) -> "ChangePointDetectionConfig":
+        if self.bcp_backend == "rust" and self.bcp_device != "cpu":
+            raise ValueError(
+                f"bcp_backend: rust runs on the CPU only, got bcp_device: {self.bcp_device}"
+            )
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_default_backend(self, handler: SerializerFunctionWrapHandler) -> Any:
+        """Leave ``bcp_backend`` out of dumps while ``torch``: result files and templates
+        of runs that do not ask for the Rust extension stay as they were."""
+        data = handler(self)
+        if isinstance(data, dict) and data.get("bcp_backend") == "torch":
+            del data["bcp_backend"]
+        return data
 
     model_config = ConfigDict(validate_assignment=True)
 

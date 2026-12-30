@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Experimental `change_point_detection.bcp_backend: rust` (`--bcp-backend rust` on
+  `analyze`, `visualize`, `stream` and `replay`) runs the Bayesian detectors in the Rust
+  extension of `bayesian-changepoint`. No PyPI release of that library has the extension:
+  you install both from a checkout. Without them the option fails with an error and never
+  falls back. The default `torch` is unchanged, and so are its result files. See the
+  [detector guide](https://estcarisimo.github.io/jitterbug/ALGORITHM_SELECTION_GUIDE/#rust-backend-of-bcp-experimental).
+- `tools/benchmark_bcp_backends.py` compares the results and the run time of the two
+  backends in a source checkout.
+
 ## [2.10.0] - 2026-12-20
 
 ### Added

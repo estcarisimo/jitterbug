@@ -25,7 +25,7 @@ from jitterbug.models import (
     RTTMeasurement,
 )
 
-from .conftest import make_measurements
+from .conftest import make_measurements, needs_bcp_without_rust_backend, needs_rust_backend
 
 
 class TestDataGenerator:
@@ -752,3 +752,139 @@ def test_bcp_local_sum(
 def test_bcp_local_invalid_threshold(mass: float) -> None:
     with pytest.raises(ValueError):
         ChangePointDetectionConfig(bcp_mass_threshold=mass)
+
+
+class TestBcpBackend:
+    """`bcp_backend`: `torch` is the call of every release, `rust` is explicit or fails."""
+
+    @staticmethod
+    def fake_library(
+        monkeypatch: pytest.MonkeyPatch, *, has_backend: bool, has_extension: bool
+    ) -> dict[str, object]:
+        """Install a fake `bayesian_changepoint_detection` and return what it was called with."""
+        calls: dict[str, object] = {}
+
+        def marginals(data: np.ndarray, **kwargs: object) -> np.ndarray:
+            calls.update(kwargs)
+            log_marginals = np.full(len(data) - 1, -np.inf)
+            log_marginals[5] = 0.0
+            return log_marginals
+
+        if has_backend:
+
+            def offline_changepoint_marginals(
+                data, prior, likelihood, device=None, *, backend="torch"
+            ):
+                return marginals(data, backend=backend)
+        else:
+            # Signature of bayesian-changepoint 1.3.
+            def offline_changepoint_marginals(data, prior, likelihood, device=None):
+                return marginals(data)
+
+        pkg = "bayesian_changepoint_detection"
+        submodules = {
+            "bayesian_models": {"offline_changepoint_marginals": offline_changepoint_marginals},
+            "offline_likelihoods": {"StudentT": lambda device: None},
+            "priors": {"const_prior": lambda x, p: p},
+        }
+        package = types.ModuleType(pkg)
+        monkeypatch.setitem(sys.modules, pkg, package)
+        for name, attrs in submodules.items():
+            module = types.ModuleType(f"{pkg}.{name}")
+            module.__dict__.update(attrs)
+            setattr(package, name, module)
+            monkeypatch.setitem(sys.modules, f"{pkg}.{name}", module)
+
+        find_spec = importlib.util.find_spec
+
+        def fake_find_spec(name: str, package: str | None = None) -> object:
+            if name == "bayesian_changepoint_rust":
+                return object() if has_extension else None
+            return find_spec(name, package)
+
+        monkeypatch.setattr(importlib.util, "find_spec", fake_find_spec)
+        return calls
+
+    def test_default_is_torch_and_stays_out_of_dumps(self):
+        """Result files embed the configuration: without rust they keep their bytes."""
+        config = ChangePointDetectionConfig()
+        assert config.bcp_backend == "torch"
+        assert "bcp_backend" not in config.model_dump()
+        assert "bcp_backend" not in config.model_dump_json()
+
+    def test_rust_is_dumped_and_round_trips(self):
+        config = ChangePointDetectionConfig(algorithm="bcp", bcp_backend="rust")
+        assert config.model_dump()["bcp_backend"] == "rust"
+        assert ChangePointDetectionConfig.model_validate(config.model_dump()) == config
+
+    @pytest.mark.parametrize("settings", [{"bcp_backend": "numpy"}, {"bcp_backend": None}])
+    def test_unknown_backends_are_rejected(self, settings: dict):
+        with pytest.raises(ValidationError):
+            ChangePointDetectionConfig(**settings)
+
+    @pytest.mark.parametrize("device", ["cuda", "mps"])
+    def test_rust_runs_on_the_cpu_only(self, device: str):
+        with pytest.raises(ValidationError, match="runs on the CPU only"):
+            ChangePointDetectionConfig(bcp_backend="rust", bcp_device=device)
+        config = ChangePointDetectionConfig(bcp_backend="rust")
+        with pytest.raises(ValidationError, match="runs on the CPU only"):
+            config.bcp_device = device
+
+    def test_torch_adds_no_argument_to_the_call(
+        self, monkeypatch: pytest.MonkeyPatch, three_segment_min_rtt: MinimumRTTDataset
+    ):
+        calls = self.fake_library(monkeypatch, has_backend=True, has_extension=True)
+        config = ChangePointDetectionConfig(algorithm="bcp")
+        assert len(BayesianChangePointDetector(config).detect(three_segment_min_rtt)) == 1
+        assert calls == {"backend": "torch"}  # the library's own default, nothing was passed
+
+    def test_rust_reaches_the_library(
+        self, monkeypatch: pytest.MonkeyPatch, three_segment_min_rtt: MinimumRTTDataset
+    ):
+        calls = self.fake_library(monkeypatch, has_backend=True, has_extension=True)
+        config = ChangePointDetectionConfig(algorithm="bcp", bcp_backend="rust")
+        assert len(BayesianChangePointDetector(config).detect(three_segment_min_rtt)) == 1
+        assert calls == {"backend": "rust"}
+
+    def test_rust_with_a_library_that_has_no_backend_argument_says_so(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        self.fake_library(monkeypatch, has_backend=False, has_extension=True)
+        config = ChangePointDetectionConfig(algorithm="bcp", bcp_backend="rust")
+        with pytest.raises(ImportError, match="has no `backend` argument"):
+            BayesianChangePointDetector(config)
+        with pytest.raises(ImportError, match="has no `backend` argument"):
+            ChangePointDetector(config)
+
+    def test_rust_without_the_extension_says_so(self, monkeypatch: pytest.MonkeyPatch):
+        self.fake_library(monkeypatch, has_backend=True, has_extension=False)
+        config = ChangePointDetectionConfig(algorithm="bcp", bcp_backend="rust")
+        with pytest.raises(ImportError, match="bayesian_changepoint_rust.*not on PyPI"):
+            BayesianChangePointDetector(config)
+
+    @needs_bcp_without_rust_backend
+    def test_rust_fails_with_the_published_library(self):
+        """No fallback to torch: the detector is not even created."""
+        config = ChangePointDetectionConfig(algorithm="bcp", bcp_backend="rust")
+        with pytest.raises(ImportError, match="bcp_backend: rust"):
+            ChangePointDetector(config)
+
+    @needs_rust_backend
+    @pytest.mark.parametrize("standardize", [True, False])
+    def test_rust_finds_the_change_points_of_torch(self, standardize: bool):
+        values = boxcar_series(level=5.0)
+        dataset = MinimumRTTDataset(measurements=make_measurements(values), interval_minutes=1)
+        found = {}
+        for backend in ("torch", "rust"):
+            config = ChangePointDetectionConfig(
+                algorithm="bcp", bcp_backend=backend, bcp_standardize=standardize
+            )
+            found[backend] = BayesianChangePointDetector(config).detect(dataset)
+        assert len(found["rust"]) >= 2
+        assert [cp.epoch for cp in found["rust"]] == [cp.epoch for cp in found["torch"]]
+        np.testing.assert_allclose(
+            [cp.confidence for cp in found["rust"]],
+            [cp.confidence for cp in found["torch"]],
+            rtol=0,
+            atol=1e-9,
+        )

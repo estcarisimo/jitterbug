@@ -247,6 +247,14 @@ uv run --group docs mkdocs build --strict  # docs site (mkdocs.yml); `mkdocs ser
   `offline_changepoint_detection` (same posterior, `exp(Pcp).sum(0)` within 1e-9; a tenth of
   the time and memory at 1,440 intervals). Do not go back to the table, and do not pass
   `truncate=` to `offline_changepoint_detection` (deprecated in 1.2).
+- `change_point_detection.bcp_backend` (`torch` by default, `rust` experimental) passes
+  `backend="rust"` to `offline_changepoint_marginals` and `OnlineChangepointDetector`. No
+  PyPI release of `bayesian-changepoint` has that argument or the extension module
+  `bayesian_changepoint_rust`: never add either as a dependency, and never fall back to
+  `torch` (`bcp_backend_arguments` raises `ImportError`). `torch` passes no `backend`
+  argument and the field stays out of dumps while `torch`, so default result files keep
+  their bytes. The tests that need the extension skip in CI (`needs_rust_backend`). The
+  table in `docs/PERFORMANCE.md` comes from `tools/benchmark_bcp_backends.py`.
 - Ruff 0.16 formats fenced Python blocks inside Markdown files in the paths it is
   given; `README.md` is deliberately not in the CI paths yet.
 - The `examples/` scripts and notebooks are not run in CI; `tests/test_cli.py` is the
