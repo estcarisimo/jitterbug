@@ -556,10 +556,10 @@ What the table shows:
 The table is produced by `tools/compare_online_backends.py`. The 4-bin window row is
 pinned in `tests/test_paper_regression.py` (`TestSlidingWindowReplay`).
 
-### Late final verdicts of the `window` back end, up to 2.8
+### Final verdict delay of the `window` back end
 
-With the standardized input the offline detector reports weaker change points too. Some
-of them come and go between reruns or sit two bins from another one, which the back end
+With the standardized input the offline detector reports weaker change points. Some of
+them come and go between reruns or sit two bins from another one, which the back end
 takes for the same boundary. Up to 2.8 the chain of final verdicts looked for a detector
 period ending at the emitted change point and waited, in those cases, until the window had
 moved past. In the 4-bin KS row, 18 of 36 final verdicts came more than 6 h after their

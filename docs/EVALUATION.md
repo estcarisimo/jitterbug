@@ -453,7 +453,7 @@ magnitude and regenerate them on a quiet machine before comparing two commits.
   longer matters, `bcp` reports every edge in both workloads, and the `high-level` rows of
   `torch` cost what the `low-level` rows do (6.9 and 5.8 CPU seconds at 1,440 bins at
   `98378ea`).
-- **Time.** Wall time was unreliable there, so the table gives CPU seconds of the process.
+- **Time.** Wall time was unreliable on that machine, so the table gives CPU seconds of the process.
   Even those are inflated where the machine was swapping (the CPython rows at 5,760 bins).
 - **Memory** is what the call adds to the process: growth of the peak address space
   natively, growth of the WebAssembly heap in Pyodide (which grows in steps, so those
