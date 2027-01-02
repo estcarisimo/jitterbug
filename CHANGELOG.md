@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Lock Pillow 13.1.0 (was 13.0.0). It fixes GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940,
+  an ImageMath integer overflow that can crash a process. Pillow is pulled in by
+  the `visualization` extra through matplotlib.
+
 ## [2.10.0] - 2026-12-20
 
 ### Added
